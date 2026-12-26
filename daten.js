@@ -216,6 +216,19 @@ function learn(arr){if(!Array.isArray(arr))throw 0;const I=ings(),by={};for(cons
 /* ========== Gewicht ========== */
 const W=()=>Object.entries(G('weights')).sort((a,b)=>a[0]<b[0]?-1:1).map(([d,k])=>({d,k:+k}));
 const avgAt=(w,s)=>{const x=w.filter(e=>e.d<=s&&diff(e.d,s)<7);return x.length?x.reduce((a,e)=>a+e.k,0)/x.length:null};
-function pace(){const w=W();if(w.length<4)return null;const l=w.at(-1).d,x=w.filter(e=>diff(e.d,l)<=28);if(x.length<4||diff(x[0].d,l)<14)return null;const t=x.map(e=>diff(x[0].d,e.d)),mt=t.reduce((a,b)=>a+b)/t.length,mw=x.reduce((a,e)=>a+e.k,0)/x.length;let a=0,b=0;t.forEach((v,i)=>{a+=(v-mt)*(x[i].k-mw);b+=(v-mt)**2});return a/b*7}
+/* ========== Kreatin ==========
+   krea = {on, an: seit wann abgehakt wird, v: Füllstand davor (0 bis 1), t: {Datum: 1}}
+   Mit 3 g am Tag ist der Speicher nach rund 4 Wochen voll und rund 4 Wochen nach dem Absetzen wieder leer (Hultman u. a. 1996).
+   Vereinfacht: Jeder Tag mit Kreatin füllt 1/28, jeder Tag ohne leert 1/28. Heute zählt erst, wenn es abgehakt ist. */
+const KTAGE=28;
+function kreaCurve(){const k=G('krea'),T=k.t||{},o={},t=today();if(!k.an)return()=>0;let l=k.v||0;for(let s=k.an;s<=t;s=add(s,1)){if(T[s]||s<t)l=Math.min(1,Math.max(0,l+(T[s]?1:-1)/KTAGE));o[s]=l}return s=>s<k.an?k.v||0:o[s>t?t:s]}
+const kreaL=s=>kreaCurve()(s);
+// Tage in Folge ohne Kreatin, heute nicht mitgezählt
+function kreaGap(){const k=G('krea'),T=k.t||{};let n=0;for(let s=add(today(),-1);k.an&&s>=k.an&&!T[s];s=add(s,-1))n++;return n}
+// Ein voller Speicher bindet je nach Mensch grob 0 bis 1,5 kg Wasser. Deshalb wird nichts Festes abgezogen, sondern geprüft, ob der Rat in beiden Fällen gleich wäre.
+const WASSER=1.5,TEMPO=()=>cfg().ziel==='zu'?[.15,.5]:[-.2,.2];
+function advice(){const p=pace();if(p===null)return null;const[lo,hi]=TEMPO(),z=x=>x<lo?'lo':x>hi?'hi':'ok',q=pace(WASSER);return{p,z:z(p)===z(q)?z(p):q<p?'rein':'raus'}}
+// w = Kilo Wasser bei vollem Kreatinspeicher, die herausgerechnet werden
+function pace(w_=0){const kl=w_?kreaCurve():()=>0,w=W().map(e=>({d:e.d,k:e.k-w_*kl(e.d)}));if(w.length<4)return null;const l=w.at(-1).d,x=w.filter(e=>diff(e.d,l)<=28);if(x.length<4||diff(x[0].d,l)<14)return null;const t=x.map(e=>diff(x[0].d,e.d)),mt=t.reduce((a,b)=>a+b)/t.length,mw=x.reduce((a,e)=>a+e.k,0)/x.length;let a=0,b=0;t.forEach((v,i)=>{a+=(v-mt)*(x[i].k-mw);b+=(v-mt)**2});return a/b*7}
 const calc=(kg,h,age,sex,act,ziel)=>({kcal:Math.round(((10*kg+6.25*h-5*(age||20)+({m:5,w:-161}[sex]??-78))*act+(ziel==='zu'?300:0))/50)*50,prot:Math.round(kg*(ziel==='zu'?1.8:1.6)/5)*5});
 

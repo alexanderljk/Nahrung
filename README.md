@@ -47,5 +47,6 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Haltbarkeit:** Die App rechnet im Kühlschrank mit höchstens 3 Tagen, bei Fisch mit 2 und bei Reis mit 1. Das sind Richtwerte, im Zweifel wegwerfen.
 - **Ohne Internet:** Nach dem ersten Öffnen startet die App auch offline. Änderungen werden hochgeladen, sobald wieder Netz da ist.
 - **Kalorienziel:** Der Plan passt Portionsgrößen und Snack an. Wer eine Größe selbst wählt, behält sie.
+- **Kreatin:** Auf Wunsch hakt man es täglich ab. Füllt oder leert sich der Speicher gerade, schlägt die App wegen möglicher Wassereinlagerung vorerst kein neues Kalorienziel vor. Der Füllstand ist geschätzt.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.
