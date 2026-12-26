@@ -69,38 +69,46 @@ const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCod
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
 
 /* ========== Speicher ==========
-   Drei Betriebsarten: 'sb' = Konto über Supabase, 'claude' = in Claude geöffnet, 'gast' = nur dieser Browser.
+   Drei Betriebsarten: 'fb' = Konto über Firebase, 'claude' = in Claude geöffnet, 'gast' = nur dieser Browser.
    Alle Daten liegen als Schlüssel/Wert in S und werden einzeln übertragen. */
-const CF=window.NAHRUNG||{},SB=/^https:\/\/|^http:\/\/localhost/.test(CF.url||'')&&CF.key?CF.url.replace(/\/+$/,''):'';
+const CF=window.NAHRUNG||{},FB=!!(CF.apiKey&&CF.projectId);
 const inClaude=!!window.claude?.use;
 let S={},mode='gast',ses=null,db=null,ready=false,store='nahrung-gast';const dirty=new Set,busy=new Set;
 const G=(k,d={})=>S[k]??d;
 const keep=()=>{ls.set(store,S);ls.set(store+'-offen',[...new Set([...dirty,...busy])])};
 function open_(name){store=name;S=ls.get(name)||{};dirty.clear();busy.clear();if(mode!=='gast')(ls.get(name+'-offen')||[]).forEach(k=>dirty.add(k))}
 function put(k,v){S[k]=copy(v);if(mode!=='gast')dirty.add(k);keep();flush(k)}
-async function flush(k){const on=mode==='sb'?ses:db;if(mode==='gast'||!on||!ready||busy.has(k)||!dirty.has(k))return;
+async function flush(k){const on=mode==='fb'?ses:db;if(mode==='gast'||!on||!ready||busy.has(k)||!dirty.has(k))return;
  busy.add(k);dirty.delete(k);const here=store;let ok=true;
- try{if(mode==='sb')await api('/rest/v1/nahrung_data?on_conflict=user_id,key',{body:{key:k,value:S[k],updated_at:new Date().toISOString()},prefer:'resolution=merge-duplicates,return=minimal'});else await db.doc('app/'+k).set({v:S[k]});$('#net').hidden=true}catch{ok=false}
- if(here!==store)return;busy.delete(k);if(!ok){dirty.add(k);$('#net').hidden=false;setTimeout(()=>flush(k),8000)}keep();if(ok)flush(k)}
+ try{if(mode==='fb')await api(daten(k),{method:'PATCH',body:{fields:{v:{stringValue:JSON.stringify(S[k])}}}});else await db.doc('app/'+k).set({v:S[k]});net()}catch(e){ok=false;if(here===store)net(e)}
+ if(here!==store)return;busy.delete(k);if(!ok){dirty.add(k);setTimeout(()=>flush(k),8000)}keep();if(ok)flush(k)}
+const net=e=>{const n=$('#net');n.hidden=!e;if(e)n.textContent=[403,404].includes(e.status)?'Dein Konto kann noch nichts speichern. Prüf in Firebase die Firestore-Datenbank und die Regeln.':'Keine Verbindung. Änderungen bleiben auf diesem Gerät und werden später übertragen.'};
 const take_=(k,v)=>{if(!dirty.has(k)&&!busy.has(k))S[k]=copy(v)};
 const typing=()=>/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'')||$('#sh').open;
 
-/* Supabase: Anmeldung und Datenbank über die normale Web-Schnittstelle */
-async function api(path,{method,body,auth=true,prefer}={}){const h={apikey:CF.key};if(body)h['Content-Type']='application/json';if(prefer)h.Prefer=prefer;if(auth)h.Authorization='Bearer '+await token();
- const r=await fetch(SB+path,{method:method||(body?'POST':'GET'),headers:h,body:body&&JSON.stringify(body)}),t=await r.text();let j=null;try{j=t?JSON.parse(t):null}catch{}
- if(!r.ok){const e=new Error(j?.msg||j?.message||j?.error_description||'Fehler '+r.status);e.status=r.status;e.code=j?.error_code||j?.code||j?.error||'';throw e}return j}
-const setSes=j=>{ses={a:j.access_token,r:j.refresh_token,x:Date.now()+(+j.expires_in||3600)*1000,id:j.user?.id||ses?.id,mail:j.user?.email||ses?.mail};ls.set('nahrung-sitzung',ses)};
+/* Firebase: Anmeldung (Identity Toolkit) und Datenbank (Firestore) über die offizielle REST-Schnittstelle.
+   Jeder Schlüssel aus S liegt als JSON-Text im Dokument nutzer/{Konto}/daten/{Schlüssel}. */
+const AUTH='https://identitytoolkit.googleapis.com/v1/accounts:',daten=(k='')=>'https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(CF.projectId)+'/databases/(default)/documents/nutzer/'+encodeURIComponent(ses.id)+'/daten'+(k&&'/'+encodeURIComponent(k));
+async function send(url,opt){const x=await fetch(url,opt),t=await x.text();let j=null;try{j=t?JSON.parse(t):null}catch{}
+ if(!x.ok){const m=j?.error?.message||j?.error||'Fehler '+x.status,e=new Error(m);e.status=x.status;e.code=String(m).split(/[ :]/)[0];throw e}return j}
+const account=(what,body)=>send(AUTH+what+'?key='+encodeURIComponent(CF.apiKey),{method:'POST',headers:{'Content-Type':'application/json','X-Firebase-Locale':'de'},body:JSON.stringify(body)});
+async function api(url,{method='GET',body}={}){return send(url,{method,headers:{Authorization:'Bearer '+await token(),...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}
+const setSes=j=>{ses={a:j.idToken||j.id_token,r:j.refreshToken||j.refresh_token,x:Date.now()+(+(j.expiresIn||j.expires_in)||3600)*1000,id:j.localId||j.user_id||ses?.id,mail:j.email||ses?.mail};ls.set('nahrung-sitzung',ses)};
+// Sitzung abgelaufen: abmelden, aber noch nicht übertragene Änderungen behalten.
+function expire(){ls.del('nahrung-sitzung');ses=null;ready=false;if($('#sh').open)close();lg='in';lerr='Bitte melde dich neu an.';render()}
 let renewing=null;
 async function token(){if(!ses)throw new Error('abgemeldet');if(ses.x-Date.now()>60000)return ses.a;
- renewing??=api('/auth/v1/token?grant_type=refresh_token',{body:{refresh_token:ses.r},auth:false}).then(setSes,e=>{if(e.status===400||e.status===401||e.status===403){leave();toast('Bitte melde dich neu an')}throw e}).finally(()=>renewing=null);await renewing;return ses.a}
-async function pull(first){const rows=await api('/rest/v1/nahrung_data?select=key,value');rows.forEach(x=>take_(x.key,x.value));
- if(first&&!rows.length&&!Object.keys(S).length){const g=ls.get('nahrung-gast');if(g&&Object.keys(g).length)for(const k in g){S[k]=g[k];dirty.add(k)}}
+ renewing??=send('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(CF.apiKey),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:ses.r})}).then(setSes,e=>{if(/^(TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN)$/.test(e.code))expire();throw e}).finally(()=>renewing=null);await renewing;return ses.a}
+async function rows(){const out=[];let page='';do{const j=await api(daten()+'?pageSize=300'+(page&&'&pageToken='+encodeURIComponent(page)));for(const d of j?.documents||[])out.push([d.name.split('/').pop(),d.fields?.v?.stringValue]);page=j?.nextPageToken||''}while(page);return out}
+async function pull(first){const here=store,L=await rows();if(here!==store)return;for(const[k,v]of L)try{if(KEYS.test(k))take_(k,JSON.parse(v))}catch{}
+ if(first&&!L.length&&!Object.keys(S).length){const g=ls.get('nahrung-gast');if(g&&Object.keys(g).length)for(const k in g){S[k]=g[k];dirty.add(k)}}
  ready=true;keep();[...dirty].forEach(flush)}
-async function enter(){mode='sb';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
- try{await pull(true);$('#net').hidden=true}catch{if(!ses)return;ready=true;$('#net').hidden=false}render()}
-function leave(){ls.del(store);ls.del(store+'-offen');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();render()}
+async function enter(){mode='fb';lerr=lok='';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
+ try{await pull(true);net()}catch(e){if(!ses)return;ready=true;net(e)}render()}
+function leave(){ls.del(store);ls.del(store+'-offen');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
 const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;render()};
-const MSG={invalid_credentials:'E-Mail oder Passwort stimmt nicht.',invalid_grant:'E-Mail oder Passwort stimmt nicht.',email_not_confirmed:'Bestätige zuerst den Link in der E-Mail, die wir dir geschickt haben.',user_already_exists:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',email_exists:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',weak_password:'Das Passwort ist zu schwach. Nimm ein längeres.',over_email_send_rate_limit:'Es wurden gerade zu viele E-Mails verschickt. Versuch es in einer Stunde noch mal.',over_request_rate_limit:'Zu viele Versuche. Warte kurz.',email_address_not_authorized:'An diese Adresse kann noch keine E-Mail verschickt werden. In der README steht, wie du das löst.',signup_disabled:'Neue Konten sind gerade ausgeschaltet.',same_password:'Nimm ein anderes Passwort als bisher.'};
+const BAD='E-Mail oder Passwort stimmt nicht.';
+const MSG={INVALID_LOGIN_CREDENTIALS:BAD,EMAIL_NOT_FOUND:BAD,INVALID_PASSWORD:BAD,INVALID_EMAIL:'Diese E-Mail-Adresse ist ungültig.',EMAIL_EXISTS:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',WEAK_PASSWORD:'Das Passwort ist zu schwach. Nimm ein längeres.',PASSWORD_DOES_NOT_MEET_REQUIREMENTS:'Das Passwort erfüllt die Vorgaben nicht. Nimm ein längeres mit Zahlen und Zeichen.',TOO_MANY_ATTEMPTS_TRY_LATER:'Zu viele Versuche. Warte kurz.',USER_DISABLED:'Dieses Konto ist gesperrt.',ADMIN_ONLY_OPERATION:'Neue Konten sind gerade ausgeschaltet.',OPERATION_NOT_ALLOWED:'Die Anmeldung per E-Mail ist in Firebase noch nicht eingeschaltet.',CONFIGURATION_NOT_FOUND:'Authentication ist in Firebase noch nicht eingerichtet.'};
 const why=e=>MSG[e.code]||(e.status?'Das hat nicht geklappt: '+e.message:'Keine Verbindung. Prüf dein Internet und versuch es noch mal.');
 
 /* Claude-Datenbank */
@@ -196,7 +204,7 @@ const OUTI=s=>`<svg width="${s}" height="${s}" viewBox="0 0 120 120" aria-hidden
 const pic=(e,s)=>e.o?OUTI(s):bowl(rec(e.r),s,e.r);
 
 /* ========== Ansichten ========== */
-let tab='heute',cur=today(),week=false,rs='neuf',df='passt',es='liste',span=4,undo=null,dr=null,asking=false,lg='in',lerr='',lok='',lmail='',lbusy=false;
+let tab='heute',cur=today(),week=false,rs='neuf',df='passt',es='liste',span=4,undo=null,dr=null,asking=false,lg='in',lerr='',lok='',lmail='';
 const TABS={heute:['Heute','<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2" fill="none"/>'],rezepte:['Rezepte','<path d="M3 11h18a9 9 0 0 1-6 8.5H9A9 9 0 0 1 3 11z"/><path d="M9 7c0-2 2-1 2-3M14 7c0-2 2-1 2-3" fill="none"/>'],einkauf:['Einkauf','<path d="M4 8h16l-2 12H6z"/><path d="M8 8a4 4 0 0 1 8 0" fill="none"/>'],verlauf:['Verlauf','<path d="M4 20V13h4v7zM10 20V8h4v12zM16 20V4h4v16z"/>']};
 const me='<button class="ic" data-a="menu" aria-label="Profil und Einstellungen"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg></button>';
 const head=(t,s,x='')=>`<div class="top"><div class="w"><div class="r"><h1 class="g">${t}</h1>${me}</div>${s?`<p class="soft">${s}</p>`:''}${x}</div></div>`;
@@ -206,12 +214,12 @@ function ring(d,c){const all=sum(d.m,isP),e=sum(d.m,isE),mx=Math.max(c.kcal,all.
 const line=(m,i,s,big)=>{const v=val(m);return`<div class="meal ${m.st==='skip'?'off':''}"><button class="bare r g" data-a="meal" data-d="${s}" data-i="${i}">${pic(m,60)}<span class="g"><small>${SL[m.s]}${m.o?', auswärts':''}</small><h3>${esc(title(m))}${!m.o&&m.p!==1?' × '+f1(m.p):''}</h3><small>${m.st==='skip'?'Ausgelassen, Zutaten bleiben im Vorrat':(m.o?'ca. ':'')+f0(v.k)+' kcal, '+f0(v.p)+' g Protein'}</small></span></button><button class="tick" data-a="eat" data-i="${i}" aria-pressed="${isE(m)}" aria-label="${esc(title(m))} gegessen">✓</button></div>`};
 const start=()=>`<div class="box"><h3>Such dir zuerst ein paar Gerichte aus</h3><p class="soft" style="margin:4px 0 12px">Sag bei Vorschlägen Ja oder Nein. Ab etwa fünf Gerichten wird der Plan abwechslungsreich.</p><div class="st"><button class="go" data-a="disc">Gerichte entdecken</button><button data-a="starter">Mit Startauswahl loslegen</button></div></div>`;
 const V={
-login(){const up=lg==='up',re=lg==='re',nw=lg==='neu';return`<div class="top" style="padding:44px 0 34px"><div class="w" style="text-align:center"><div class="r" style="justify-content:center;gap:0;margin-bottom:18px">${bowl(CAT.salmonbowl,96,'salmonbowl')}${bowl(CAT.chrice,132,'chrice')}${bowl(CAT.mangobowl,96,'mangobowl')}</div><h1 style="font-size:44px">Nahrung</h1><p style="margin-top:6px">Wissen, was es gibt und was du einkaufen musst.</p></div></div>
- <div class="w" style="max-width:440px"><form data-f="auth" class="st" style="margin-top:26px"><h2 style="margin:0">${nw?'Neues Passwort festlegen':up?'Konto erstellen':re?'Passwort zurücksetzen':'Anmelden'}</h2>
- ${nw?'':`<label>E-Mail<input id="lm" type="email" autocomplete="email" required value="${esc(lmail)}"></label>`}${re?'':`<label>Passwort${up||nw?', mindestens 8 Zeichen':''}<input id="lp" type="password" autocomplete="${up||nw?'new-password':'current-password'}" ${up||nw?'minlength="8"':''} required></label>`}
+login(){const up=lg==='up',re=lg==='re';return`<div class="top" style="padding:44px 0 34px"><div class="w" style="text-align:center"><div class="r" style="justify-content:center;gap:0;margin-bottom:18px">${bowl(CAT.salmonbowl,96,'salmonbowl')}${bowl(CAT.chrice,132,'chrice')}${bowl(CAT.mangobowl,96,'mangobowl')}</div><h1 style="font-size:44px">Nahrung</h1><p style="margin-top:6px">Wissen, was es gibt und was du einkaufen musst.</p></div></div>
+ <div class="w" style="max-width:440px"><form data-f="auth" class="st" style="margin-top:26px"><h2 style="margin:0">${up?'Konto erstellen':re?'Passwort zurücksetzen':'Anmelden'}</h2>
+ <label>E-Mail<input id="lm" type="email" autocomplete="email" required value="${esc(lmail)}"></label>${re?'':`<label>Passwort${up?', mindestens 8 Zeichen':''}<input id="lp" type="password" autocomplete="${up?'new-password':'current-password'}" ${up?'minlength="8"':''} required></label>`}
  ${lerr?`<p class="err" role="alert">${esc(lerr)}</p>`:''}${lok?`<p role="status"><b>${esc(lok)}</b></p>`:''}
- <button class="go" ${lbusy?'disabled':''}>${lbusy?'Moment …':nw?'Passwort speichern':up?'Konto erstellen':re?'Link zuschicken':'Anmelden'}</button></form>
- ${nw?'':`<div class="st" style="margin-top:10px"><button data-a="lg" data-v="${up||re?'in':'up'}">${up||re?'Zurück zur Anmeldung':'Neues Konto erstellen'}</button>${!up&&!re?'<button class="bare" style="text-align:center" data-a="lg" data-v="re">Passwort vergessen?</button>':''}<button class="bare" style="text-align:center" data-a="guest">Ohne Konto ausprobieren</button></div>`}</div>`},
+ <button class="go" >${up?'Konto erstellen':re?'Link zuschicken':'Anmelden'}</button></form>
+ <div class="st" style="margin-top:10px"><button data-a="lg" data-v="${up||re?'in':'up'}">${up||re?'Zurück zur Anmeldung':'Neues Konto erstellen'}</button>${!up&&!re?'<button class="bare" style="text-align:center" data-a="lg" data-v="re">Passwort vergessen?</button>':''}<button class="bare" style="text-align:center" data-a="guest">Ohne Konto ausprobieren</button></div></div>`},
 heute(){const c=cfg(),d=day(cur),e=sum(d.m,isE),a=sum(d.m,isP),rest=c.kcal-e.k,gap=c.kcal-a.k,st=today(),off=Math.min(0,Math.max(diff(st,cur),-60)),from=add(st,cur<st?off:Math.floor(diff(st,cur)/7)*7);
  const days=[0,1,2,3,4,5,6].map(n=>add(from,n)),any=Object.keys(recs()).length;
  if(week)return head('Woche',nice(from)+' bis '+nice(add(from,6)),seg('week',[['0','Tag'],['1','Woche']],'1'))+`<div class="w">${any?'':start()}${days.map(s=>{const x=day(s),k=sum(x.m,isP);return`<button class="bare full li" data-a="open" data-d="${s}" style="border-radius:0;padding:16px 0"><span class="r"><b class="g" style="font-size:19px">${nice(s)}</b><small>${f0(k.k)} kcal, ${f0(k.p)} g</small></span><span style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px">${x.m.slice(0,4).map(m=>`<span style="text-align:center;${m.st==='skip'?'opacity:.35':''}">${pic(m,64)}<small style="display:block;line-height:1.25;color:var(--ink);hyphens:auto;overflow-wrap:anywhere">${isE(m)?'✓ ':''}${esc(title(m))}</small></span>`).join('')}</span></button>`}).join('')}
@@ -256,7 +264,7 @@ const how=(r,p)=>`<ul>${r.i.map(([a,q])=>`<li>${f1(q*p)} ${esc(ings()[a]?.[1])} 
 function chart(){const el=$('#ch');if(!el)return;const w=W(),B=el.clientWidth,H=200;if(!w.length||!B)return;const c=cfg(),a=w[0].d,n=Math.max(28,diff(a,w.at(-1).d)),ks=w.map(e=>e.k);let lo=Math.floor(Math.min(...ks)-1),hi=Math.ceil(Math.max(...ks)+1.5);if(hi-lo<4)hi=lo+4;if(c.goal&&c.goal<=hi+2&&c.goal>hi)hi=+c.goal+.5;
  const x=d=>38+diff(a,d)/n*(B-52),y=k=>12+(hi-k)/(hi-lo)*(H-42),L=[];for(let k=lo;k<=hi;k+=Math.ceil((hi-lo)/5))L.push(k);
  el.innerHTML=`<svg width="${B}" height="${H}" fill="#fff" role="img" aria-label="Gewichtsverlauf">${L.map(k=>`<path d="M38 ${y(k)}H${B-10}" stroke="#fff" opacity=".2"/><text x="0" y="${y(k)+5}" font-size="14">${k}</text>`).join('')}${c.goal&&c.goal<=hi&&c.goal>=lo?`<path d="M38 ${y(c.goal)}H${B-10}" stroke="#ff9a80" stroke-width="2"/>`:''}${w.map(e=>`<circle cx="${x(e.d)}" cy="${y(e.k)}" r="4.5" opacity=".6"/>`).join('')}<polyline points="${w.map(e=>x(e.d)+','+y(avgAt(w,e.d))).join(' ')}" fill="none" stroke="#ffe14d" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><text x="38" y="${H-4}" font-size="14">${nice(a)}</text><text x="${B-10}" y="${H-4}" font-size="14" text-anchor="end">${nice(add(a,n))}</text></svg>`}
-const needLogin=()=>lg==='neu'||(SB&&!inClaude&&!ses&&!ls.get('nahrung-als-gast'));
+const needLogin=()=>FB&&!inClaude&&!ses&&!ls.get('nahrung-als-gast');
 function render(){const li=needLogin();$('nav').hidden=li||!ready;if(li){$('#app').innerHTML=V.login();return}if(!ready)return;$('#app').innerHTML=V[tab]();$('#nav').innerHTML=Object.entries(TABS).map(([k,[t,p]])=>`<button data-a="tab" data-v="${k}" ${tab===k?'aria-current="page"':''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${t}</button>`).join('');chart()}
 const go=t=>{tab=t;render();scrollTo(0,0);try{history.replaceState(null,'','#'+t)}catch{}};
 let tt;function toast(t,u){undo=u||null;$('#toast').style.display='flex';$('#toast span').textContent=t;$('#toast button').hidden=!u;clearTimeout(tt);tt=setTimeout(()=>$('#toast').style.display='none',6000)}
@@ -279,13 +287,13 @@ function editSheet(){const I=ings(),n=nut(dr.i);sheet(hd(dr.id?'Rezept bearbeite
  <details><summary>Zutat fehlt? Neu anlegen</summary><div class="st"><label>Name<input id="in" maxlength="50"></label><div class="g2"><label>Einheit<select id="iu"><option value="g">g, Werte pro 100</option><option value="ml">ml, Werte pro 100</option><option value="Stk">Stück</option></select></label><label>Packungsgröße<input id="ip" inputmode="decimal" placeholder="500"></label><label>Kalorien<input id="ik" inputmode="decimal"></label><label>Protein in g<input id="ie" inputmode="decimal"></label></div><label>Regal<select id="ia">${AIS.map(a=>`<option>${a}</option>`).join('')}</select></label><button data-a="inew">Zutat anlegen</button></div></details>
  <label>Zubereitung<textarea id="rd" data-c="rd" rows="4" maxlength="1500">${esc(dr.d)}</textarea></label><b id="rsum">${f0(n.k)} kcal, ${f0(n.p)} g Protein</b><button class="go" data-a="rsave">Speichern</button>`)}
 const opt=(o,v)=>o.map(([k,t])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(t)}</option>`).join(''),tick=(id,t,on)=>`<label class="ck"><span class="g">${t}</span><input type="checkbox" id="${id}" ${on?'checked':''}></label>`;
-const X={menu:()=>sheet(hd('Profil')+`<p class="soft">${mode==='sb'?'Angemeldet als '+esc(ses?.mail):mode==='claude'?'Du nutzt Nahrung in Claude, deine Daten hängen an deinem Claude-Konto.':'Ohne Konto: Deine Daten liegen nur in diesem Browser.'}</p><button data-a="goals">Tagesziel und Körperdaten</button><button data-a="prefs">Plan und Ernährung</button><button data-a="data">Datensicherung</button>${mode==='sb'?'<button data-a="logout">Abmelden</button><button class="x" data-a="delask">Konto löschen</button>':SB&&mode==='gast'?'<button class="go" data-a="tologin">Anmelden oder Konto erstellen</button>':''}`),
+const X={menu:()=>sheet(hd('Profil')+`<p class="soft">${mode==='fb'?'Angemeldet als '+esc(ses?.mail):mode==='claude'?'Du nutzt Nahrung in Claude, deine Daten hängen an deinem Claude-Konto.':'Ohne Konto: Deine Daten liegen nur in diesem Browser.'}</p><button data-a="goals">Tagesziel und Körperdaten</button><button data-a="prefs">Plan und Ernährung</button><button data-a="data">Datensicherung</button>${mode==='fb'?'<button data-a="logout">Abmelden</button><button class="x" data-a="delask">Konto löschen</button>':FB&&mode==='gast'?'<button class="go" data-a="tologin">Anmelden oder Konto erstellen</button>':''}`),
 goals(){const c=cfg(),l=W().at(-1);sheet(hd('Tagesziel')+`<label>Was willst du?<select id="cz">${opt([['zu','Gesund zunehmen'],['ha','Gewicht halten']],c.ziel)}</select></label><div class="g2"><label>Größe in cm<input id="ch_" inputmode="decimal" value="${esc(c.h)}"></label><label>Gewicht in kg<input id="cw" inputmode="decimal" value="${l?raw(l.k):''}"></label><label>Alter<input id="cy" inputmode="numeric" value="${esc(c.age)}" placeholder="optional"></label><label>Geschlecht<select id="cx">${opt([['','Keine Angabe'],['m','Männlich'],['w','Weiblich']],c.sex)}</select></label><label>Zielgewicht in kg<input id="cg" inputmode="decimal" value="${c.goal?raw(c.goal):''}" placeholder="optional"></label><label>Aktivität<select id="ca">${opt([[1.4,'Viel Sitzen'],[1.55,'3–4 Mal Sport'],[1.7,'5–6 Mal Sport']],c.act)}</select></label></div><button data-a="calc">Ziel vorschlagen</button><div class="g2"><label>Kalorien pro Tag<input id="ck" inputmode="numeric" value="${c.kcal}"></label><label>Protein in g<input id="cp" inputmode="numeric" value="${c.prot}"></label></div><p class="soft">Grobe Schätzung. Ob sie stimmt, zeigt dein Gewicht nach 2 bis 3 Wochen.</p><button class="go" data-a="gsave">Speichern</button>`)},
 prefs(){const c=cfg(),R=recs();sheet(hd('Plan und Ernährung')+`<h3>Diese Mahlzeiten planen</h3><div>${Object.entries(SL).map(([k,v])=>tick('sl-'+k,v,c.sl.includes(k))).join('')}${tick('p-rest','Abendessen reicht auch für den nächsten Mittag',c.rest)}</div><label>Frühstück unter der Woche<select id="p-f">${opt([['','Abwechselnd'],...list_('f').map(k=>[k,R[k].n])],c.fixf)}</select></label><label>Snack<select id="p-s">${opt([['','Abwechselnd'],...list_('s').map(k=>[k,R[k].n])],c.fixs)}</select></label>
  <h3>Vorschläge filtern</h3><div>${tick('p-veg','Nur vegetarisch',c.veg)}${tick('p-nofish','Kein Fisch',c.nofish)}${tick('p-nopork','Kein Schwein',c.nopork)}${tick('p-nonuts','Keine Nüsse',c.nonuts)}${tick('p-lf','Laktosefreie Milchprodukte kaufen',c.lf)}</div><p class="soft">Bei Allergien immer selbst auf die Packung schauen, die App kennt keine Spuren und Rezepturen.</p><button class="go" data-a="psave">Speichern</button>`)},
 data:()=>sheet(hd('Datensicherung')+`<p class="soft">Sichert Rezepte, Plan, Vorrat und Gewicht in einer Datei. Damit ziehst du auch auf ein anderes Konto um.</p><button data-a="exp">Backup sichern</button><button data-a="expc">Backup als Text kopieren</button><label>Backup-Datei laden<input type="file" id="imp" data-c="imp" accept=".json,application/json"></label><label>Oder Text einfügen<textarea id="impt" rows="3"></textarea></label><button data-a="impt">Text laden</button><p class="soft">Beim Laden werden vorhandene Einträge überschrieben.</p>`),
 aiSheet:()=>sheet(hd('Neue Ideen von Claude')+`<ol style="margin:0;padding-left:22px"><li>Kopier die Frage. Darin stehen dein Geschmack, dein Vorrat und dein Tagesziel.</li><li>Füg sie in einen Chat mit Claude ein.</li><li>Kopier die Antwort und füg sie hier ein.</li></ol><button class="go" data-a="aicopy">Frage kopieren</button><label>Antwort von Claude<textarea id="ait" rows="5"></textarea></label><button data-a="aipaste">Vorschläge übernehmen</button>`),
-delask:()=>sheet(hd('Konto löschen?')+`<p>Dein Konto und alle Daten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</p><button class="x" data-a="delgo" style="border:1.5px solid">Endgültig löschen</button><button data-a="close">Abbrechen</button>`)};
+delask:()=>sheet(hd('Konto löschen?')+`<p>Dein Konto und alle Daten werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.</p><form data-f="del" class="st"><label>Zur Bestätigung dein Passwort<input id="dp" type="password" autocomplete="current-password" required></label><p class="err" id="derr" role="alert" hidden></p><button class="x" style="border:1.5px solid">Endgültig löschen</button></form><button data-a="close">Abbrechen</button>`)};
 function swapIn(ent){const d=day(dr.d);if(dr.i===undefined)d.m.push({s:dr.s,...ent});else{const o=d.m[dr.i];if(o.used)give(o.used);d.m[dr.i]={s:o.s,...ent}}setDay(dr.d,d);if(sh.open)close();render()}
 const KEYS=/^(settings|stock|extras|weights|recipes|ings|taste|basics|ideas|days-\d{4}-\d\d)$/;
 function load(txt){try{const o=JSON.parse(txt);if(!o||typeof o!=='object'||Array.isArray(o)||!Object.keys(o).length||!Object.entries(o).every(([k,v])=>KEYS.test(k)&&v&&typeof v==='object'&&(k==='extras')===Array.isArray(v)))throw 0;const u=snap(...Object.keys(o));for(const k in o)put(k,o[k]);close();render();toast('Backup geladen',u)}catch{toast('Das ist kein gültiges Backup')}}
@@ -321,17 +329,18 @@ exp:async()=>{const data=JSON.stringify(S,null,1),filename='nahrung-backup-'+tod
 aicopy:()=>clip(ask(df),'Frage kopiert'),aipaste:()=>{const t=$('#ait').value;try{const n=learn(JSON.parse(t.slice(t.indexOf('['),t.lastIndexOf(']')+1)));close();render();toast(n+' neue Vorschläge')}catch{toast('Darin habe ich keine Rezepte gefunden')}},
 aiClaude:async()=>{if(asking)return;asking=true;render();let m='Claude ist gerade nicht erreichbar';try{const s=await claude.use('sample');if(!s)throw 0;const n=learn(await s.json(ask(df),{modelTier:'default'}));m=n+' neue Vorschläge'}catch(e){if(e?.code==='rate_limited')m='Gerade zu viele Anfragen, versuch es später'}asking=false;if(!sh.open)render();toast(m)},
 lg:t=>{lmail=$('#lm')?.value||lmail;lg=t.v;lerr=lok='';render()},guest:()=>{ls.set('nahrung-als-gast',1);guest()},tologin:()=>{ls.del('nahrung-als-gast');close();lg='in';render();scrollTo(0,0)},
-logout:async()=>{if(dirty.size||busy.size){try{ready=true;await Promise.race([Promise.all([...dirty].map(flush)),new Promise(r=>setTimeout(r,4000))])}catch{}if(dirty.size||busy.size)return toast('Noch nicht alles übertragen. Prüf deine Verbindung.')}api('/auth/v1/logout?scope=local',{method:'POST'}).catch(()=>{});setTimeout(leave,150)},
-delgo:async()=>{try{await api('/rest/v1/rpc/konto_loeschen',{body:{}});leave();toast('Konto gelöscht')}catch(e){toast(why(e))}}
+logout:async()=>{if(dirty.size||busy.size){try{ready=true;await Promise.race([Promise.all([...dirty].map(flush)),new Promise(r=>setTimeout(r,4000))])}catch{}if(dirty.size||busy.size)return toast('Noch nicht alles übertragen. Prüf deine Verbindung.')}leave()}
 };
 const F={
 ex(){const v=$('#exi').value.trim();if(v){put('extras',[...G('extras',[]),v]);render()}},
 wt(){const v=num($('#wk').value),d=$('#wd').value||today();if(v<30||v>250)return toast('Bitte ein Gewicht in kg eintragen');const u=snap('weights');document.activeElement.blur();put('weights',{...G('weights'),[d]:v});render();toast('Gewicht gespeichert',u)},
-async auth(){const pw=$('#lp')?.value;lmail=$('#lm')?.value.trim()||lmail;lerr=lok='';lbusy=true;const back=encodeURIComponent(location.origin+location.pathname);const btn=$('form button');btn.disabled=true;btn.textContent='Moment …';
- try{if(lg==='neu'){await api('/auth/v1/user',{method:'PUT',body:{password:pw}});lg='in';lbusy=false;return enter()}
-  if(lg==='re'){await api('/auth/v1/recover?redirect_to='+back,{body:{email:lmail},auth:false});lok='Falls es ein Konto gibt, ist der Link unterwegs. Schau auch im Spam nach.'}
-  else{const j=await api(lg==='up'?'/auth/v1/signup?redirect_to='+back:'/auth/v1/token?grant_type=password',{body:{email:lmail,password:pw},auth:false});if(j?.access_token){setSes(j);lbusy=false;return enter()}lg='in';lok='Fast fertig: Tipp auf den Link in der E-Mail, dann kannst du dich anmelden.'}
- }catch(e){lerr=why(e)}lbusy=false;render()}};
+async auth(){const pw=$('#lp')?.value,btn=$('form button');lmail=$('#lm').value.trim();lerr=lok='';btn.disabled=true;btn.textContent='Moment …';
+ try{if(lg==='re'){try{await account('sendOobCode',{requestType:'PASSWORD_RESET',email:lmail})}catch(e){if(e.code!=='EMAIL_NOT_FOUND')throw e}lok='Falls es ein Konto gibt, ist der Link unterwegs. Schau auch im Spam nach.'}
+  else{setSes(await account(lg==='up'?'signUp':'signInWithPassword',{email:lmail,password:pw,returnSecureToken:true}));return enter()}
+ }catch(e){lerr=why(e)}render()},
+async del(){const b=$('#sb form button');b.disabled=true;$('#derr').hidden=true;
+ try{setSes(await account('signInWithPassword',{email:ses.mail,password:$('#dp').value,returnSecureToken:true}));dirty.clear();for(const[k]of await rows())await api(daten(k),{method:'DELETE'});await account('delete',{idToken:ses.a});leave();toast('Konto gelöscht')}
+ catch(e){b.disabled=false;$('#derr').textContent=why(e);$('#derr').hidden=false}}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset);else if(e.target===sh)close()});
 document.addEventListener('submit',e=>{e.preventDefault();F[e.target.dataset.f]?.()});
 document.addEventListener('input',e=>{const t=e.target,c=t.dataset.c;if(c==='rn')dr.n=t.value;if(c==='rd')dr.d=t.value;if(c==='rt')dr.t=t.value;if(c==='rq'){dr.i[t.dataset.j][1]=num(t.value);const n=nut(dr.i);$('#rsum').textContent=f0(n.k)+' kcal, '+f0(n.p)+' g Protein'}});
@@ -343,14 +352,12 @@ case'move':{if(!t.value)break;const u=snap(mk(dr.d),mk(t.value),'stock'),n0=day(
 case'as':dr.s=t.value;addSheet();break;case'rs':dr.s=t.value;break;case'ri':dr.i[x.j][0]=t.value;editSheet();break;
 case'imp':if(t.files[0])load(await t.files[0].text())}});
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS[h]&&h!==tab)go(h)});addEventListener('resize',chart);addEventListener('online',()=>[...dirty].forEach(flush));
-let seen=today();document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(seen!==today()){if(cur===seen)cur=today();seen=today()}if(mode==='sb'&&ses)pull().then(()=>{if(!typing())render()},()=>{});else if(ready&&!typing())render()});
+let seen=today();document.addEventListener('visibilitychange',()=>{if(document.hidden)return;if(seen!==today()){if(cur===seen)cur=today();seen=today()}if(mode==='fb'&&ses)pull().then(()=>{if(!typing())render()},()=>{});else if(ready&&!typing())render()});
 
 /* ========== Start ========== */
-async function boot(d){const h=new URLSearchParams(location.hash.slice(1)),v=d?.tab||location.hash.slice(1);if(TABS[v])tab=v;if(d?.cur)cur=d.cur;
- if(inClaude)return connect();if(!SB)return guest();
- if(h.get('access_token')||h.get('error_description')){try{history.replaceState(null,'',location.pathname)}catch{}
-  if(h.get('access_token')){ses={a:h.get('access_token'),r:h.get('refresh_token'),x:Date.now()+(+h.get('expires_in')||3600)*1000};try{const u=await api('/auth/v1/user');ses.id=u.id;ses.mail=u.email;ls.set('nahrung-sitzung',ses);if(h.get('type')==='recovery'){lg='neu';return render()}return enter()}catch{ses=null;lerr='Der Link hat nicht funktioniert. Fordere einen neuen an.'}}else lerr='Der Link ist abgelaufen oder wurde schon benutzt. Fordere einen neuen an.'}
- ses??=ls.get('nahrung-sitzung');if(ses?.id)return enter();ses=null;if(ls.get('nahrung-als-gast'))return guest();render()}
+async function boot(d){const v=d?.tab||location.hash.slice(1);if(TABS[v])tab=v;if(d?.cur)cur=d.cur;
+ if(inClaude)return connect();if(!FB)return guest();
+ ses=ls.get('nahrung-sitzung');if(ses?.id&&ses.r)return enter();ses=null;if(ls.get('nahrung-als-gast'))return guest();render()}
 window.claude?.hot?.snapshot?.(()=>({tab,cur}));window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
 }
 </script></body></html>
