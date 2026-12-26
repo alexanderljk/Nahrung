@@ -125,7 +125,7 @@ function unique(){for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])c
 const sum=(m,t)=>m.filter(t).reduce((a,e)=>{const v=val(e);return{k:a.k+v.k,p:a.p+v.p}},{k:0,p:0}),isE=e=>e.st==='eaten',isP=e=>e.st!=='skip';
 
 /* ========== Kochen, Vorrat und Einkauf ==========
-   prep  = fertige Portionen: {id:{r Rezept, n Portionen, d gekocht am, l 'k' Kühlschrank | 't' Tiefkühler}}
+   prep  = fertige Portionen: {id:{r Rezept, n Portionen übrig, g gekocht, d gekocht am, l 'k' Kühlschrank | 't' Tiefkühler}}
    cooks = geplantes Vorkochen: {id:{r, n, d}}
    Eine geplante Mahlzeit nimmt zuerst fertige Portionen, sonst wird sie zu einem Kochtermin. */
 function batches(){const L=Object.entries(G('prep')).filter(([,b])=>b.n>0).map(([id,b])=>({id,...b})),old=G('stock').bolo||0;if(old>0)L.push({id:'alt',r:'bolo',n:old,l:'t',d:''});return L.sort((a,b)=>a.l===b.l?(a.d<b.d?-1:1):a.l==='k'?-1:1)}
@@ -139,7 +139,7 @@ function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;for(const k
 function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;delete e.au;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 let cnt=0;
-function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id='p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,d,l:'t'};put('prep',pr)}
+function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id='p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,g:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,g:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
 function flow(H=11,start_=today(),all=false){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
  for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,c:0,ci:0,last:s,x:1});
