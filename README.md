@@ -51,5 +51,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Kreatin:** Auf Wunsch hakt man es täglich ab. Füllt oder leert sich der Speicher gerade, schlägt die App wegen möglicher Wassereinlagerung vorerst kein neues Kalorienziel vor. Der Füllstand ist geschätzt.
 - **Vorrat:** Abhaken zieht Zutaten ab. Was schnell weg oder schlecht ist, fragt die App nach ein paar Tagen vor dem Einkauf kurz ab.
 - **Auswärts essen:** Im Wochenplaner antippen. Die App merkt sich Wochentag und Mahlzeit und plant dort nichts zum Kochen ein.
+- **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
+- **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.
