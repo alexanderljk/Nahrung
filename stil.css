@@ -103,8 +103,9 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 .leiste em{height:16px;color:light-dark(#4046b0,#aeb5ff)}.leiste em svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .tagk>header{min-height:32px;margin-bottom:4px}.tagk>div:last-child{margin-top:6px}.tagk.neu>*{animation:rein .22s ease-out}@keyframes rein{from{opacity:0;transform:translateY(6px)}}
 
-/* Woche */
-.week{display:grid;gap:14px}.day>header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}.day>header button{font-size:19px;font-weight:700;min-height:44px}.day .sum{display:none}.cell .row>.g>small:first-child{display:none}
+/* Ganze Woche auf dem Handy, Wochentabelle auf breiten Bildschirmen */
+.pnav .seg{flex:1}.pnav .ic{width:48px;height:48px}
+.wochen{padding:6px 18px 6px 10px}.wtag{display:grid;grid-template-columns:54px minmax(0,1fr);gap:12px;align-items:start;padding:12px 0}.wtag+.wtag{border-top:1px solid var(--line)}.wtag>button{background:none!important;padding:0;display:grid;justify-items:center;gap:4px;line-height:1.2}.wtag>button em{display:none}.wtag .row{min-height:48px;padding:5px 0;gap:11px}.wtag .ti{width:32px;height:32px}.wtag .ti svg{width:18px;height:18px}.wtag .g>p{padding:14px 0}
 .tag{color:light-dark(#11616f,#83d3df)!important;font-weight:600}.tag.ck{color:light-dark(#4046b0,#aeb5ff)!important}
 
 /* Einkauf */
@@ -153,12 +154,11 @@ dialog::backdrop{background:#050a07a6}dialog[open]{animation:up .24s cubic-bezie
 @media(min-width:980px){
   .t-heute .hero{display:grid;grid-template-columns:240px minmax(0,1fr) minmax(0,1.1fr);gap:4px 28px;align-items:center;padding-inline:28px}.t-heute .hero>.r{grid-column:1/-1;justify-content:center}.t-heute .hero>.r>.ic{display:none}.dial{margin:0;width:240px;max-width:none}.dial b{font-size:54px}.macro,.acts{margin:0;width:100%}.macro{grid-template-columns:1fr;gap:10px;text-align:left}.macro b{font-size:22px}.macro div{display:flex;align-items:baseline;gap:8px}.macro small{font-size:15px}
   .wid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}.wid.even{grid-template-columns:repeat(2,minmax(0,1fr))}.col{gap:16px}
-  .week{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;background:var(--card);border-radius:22px;padding:14px 6px}
+  .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;background:var(--card);border-radius:22px;padding:14px 6px}
   .day.card{background:none;padding:0 8px;border-radius:0;display:grid;grid-template-rows:subgrid;grid-row:1/-1;border-left:1px solid var(--line)}.day.card:first-child{border:0}
-  .day>header small{display:none}.day>header button{font-size:16px}.day .sum{display:block;padding-top:10px}
+  .day>header small{display:none}.day>header button{font-size:16px;font-weight:700;min-height:44px}.day .sum{padding-top:10px}
   .cell{border-top:1px solid var(--line);padding:6px 0}.cell .ti{display:none}.cell .row{align-items:flex-start;min-height:44px;padding:4px 0;font-size:15px}.cell .row>.g>small:first-child{display:block;font-size:13px}.cell .tag{font-size:13px}
   .disc{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}.hero.sm{padding:30px 28px}.hero.sm h2{font-size:40px}
-  .wplan{justify-self:start;min-width:260px}
   .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:36px}
 }
 @media(max-width:350px){.seg button{font-size:14px;padding-inline:2px}.korb p{font-size:15px}}
