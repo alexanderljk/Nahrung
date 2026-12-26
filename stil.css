@@ -101,7 +101,7 @@ dialog::backdrop{background:#050a07a6}dialog[open]{animation:up .24s cubic-bezie
 @media(min-width:760px){
   body:not(.out){padding-left:216px}
   .nav{inset:0 auto 0 0;width:216px;flex-direction:column;background:var(--card);padding:26px 14px 18px;gap:4px;backdrop-filter:none;-webkit-backdrop-filter:none}.nav button,.nav .wide{flex:none;display:flex;align-items:center;gap:14px;font-size:16px;padding:10px 14px;border-radius:16px;min-height:50px}.nav [aria-current]{background:var(--in)}.nav .brand{display:block;font-size:25px;font-weight:800;letter-spacing:-.03em;color:var(--green);padding:0 14px 22px}.nav .me{margin-top:auto}
-  main{max-width:1160px;padding:26px 28px 60px;gap:18px}.t-login{padding-top:0}.t-login .hero{margin:0 -28px}
+  main{max-width:1160px;padding:26px 28px 60px;gap:18px}.t-login{padding-top:0}main.t-login{max-width:none;padding-inline:0}.t-login .hero{margin:0;border-radius:0 0 44px 44px;padding:84px 24px 118px}.t-login .auth{margin-top:-78px;padding:26px}
   .hero{margin:0;border-radius:30px;padding:18px 20px 26px}.back{display:none}.scr{margin:0;padding:0}
   #toast{bottom:26px;left:232px}.stick{bottom:22px;justify-self:center;min-width:340px}
   dialog{margin:auto;border-radius:28px;max-height:88dvh}#sb{padding:24px}
