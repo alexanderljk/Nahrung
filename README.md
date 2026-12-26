@@ -1,6 +1,6 @@
 # Nahrung
 
-Essensplaner als Web-App: Rezepte entdecken, Woche planen, Einkaufsliste mit Vorrat, Kalorien, Protein und Gewicht. Reines HTML und JavaScript, kein Build nötig.
+Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeiten vorkochen, Kühlschrank und Tiefkühler im Blick, Einkaufsliste, Kalorien, Protein und Gewicht. Reines HTML und JavaScript, kein Build nötig.
 
 | Datei | Wofür |
 |---|---|
@@ -8,8 +8,8 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, Einkaufsliste mit Vor
 | `stil.css` | Aussehen, Farben und Schriften |
 | `daten.js` | Konto, Speichern, Plan, Vorrat und Vorschläge |
 | `ansichten.js` | was man sieht und antippen kann |
-| `schrift/` | die Schriften Bitter und DM Sans mit Lizenz |
-| `rezepte.js` | Zutaten und Rezeptkatalog, hier kannst du Rezepte ergänzen |
+| `schrift/` | die Schrift DM Sans mit Lizenz |
+| `rezepte.js` | Zutaten, Rezeptkatalog und was sich einfrieren lässt |
 | `config.js` | Verbindung zu Firebase für die Anmeldung |
 | `firestore.rules` | Zugriffsregeln für die Datenbank in Firebase |
 | `manifest.webmanifest`, `icon.png` | Name und Symbol für den Home-Bildschirm |
@@ -41,4 +41,5 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Passwort vergessen:** Den Link verschickt Firebase selbst, das neue Passwort legt man auf einer Seite von Firebase fest.
 - **Andere Nutzer:** Sobald sich andere anmelden, verarbeitest du deren Daten, auch Gewicht. Dann brauchst du mindestens eine Datenschutzerklärung und wahrscheinlich ein Impressum.
 - **Backups** aus der App nicht in dieses Repository laden.
+- **Haltbarkeit:** Die App rechnet im Kühlschrank mit höchstens 3 Tagen, bei Fisch mit 2 und bei Reis mit 1. Das sind Richtwerte, im Zweifel wegwerfen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.

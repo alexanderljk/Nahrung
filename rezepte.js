@@ -92,3 +92,8 @@ berryshake:['Beeren-Skyr-Shake','s',5,'berry 150,skyr 150,milk 250,oats 40,whey 
 mangoshake:['Mango-Kokos-Shake','s',5,'mango 200,coco 80,milk 200,whey 30,oats 30','Alles etwa 45 Sekunden mixen.'],
 quarkapple:['Quark mit Apfel und Nüssen','s',5,'quark 250,apple 1,nuts 30,honey 10','Apfel würfeln, mit Zimt unter den Quark heben, Nüsse drüber.'],
 haferballs:['Hafer-Erdnuss-Kugeln','s',10,'oats 50,pb 35,honey 20,whey 15','Alles verkneten, zu Kugeln rollen, eine halbe Stunde kalt stellen.']};
+
+// Diese Gerichte lassen sich gut einfrieren. Alles andere hält nur ein paar Tage im Kühlschrank.
+window.EINFRIERBAR='bolo chili cocurry dal chickcurry lentilbolo pastabake stuffedpep meatmash sweetbolo haferballs'.split(' ');
+// Diese Gerichte schmecken nur frisch.
+window.NUR_FRISCH='eggs avotoast omelett shakshuka pancakes fburrito carbonara tunawrap wraps quesadilla burger shake berryshake mangoshake pbb skyrb'.split(' ');
