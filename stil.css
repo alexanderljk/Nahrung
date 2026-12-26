@@ -33,7 +33,7 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 .card{background:var(--card);border-radius:22px;padding:18px}.card>h2{margin-bottom:8px}.stack.card>h2{margin:0}.card>button:not(.go,.txt,.row,.bare,.ic),.card>.two>button:not(.go){background:var(--in)}
 .wid,.col,.cols{display:grid;gap:14px;align-content:start}
 .seg{display:flex;background:light-dark(#e0e5dd,#1f2622);border-radius:25px;padding:4px}.seg button{flex:1;background:none;min-height:42px;padding:6px 8px;font-size:15px;color:light-dark(#4d5952,#a0aca5)}.seg [aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:700}
-.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:44px;padding:8px 15px;font-size:15px;font-weight:500}.card .chips button{background:var(--in)}.chips [aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:650}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:44px;padding:8px 15px;font-size:15px;font-weight:500}.card .chips button{background:var(--in)}.chips button[aria-pressed=true],.card .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:650}
 .scr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding:2px 16px}.scr button{flex:none}
 
 /* Kopfbereich mit großer Zahl */
@@ -100,7 +100,7 @@ details>summary{list-style:none;cursor:pointer;color:var(--green);font-weight:60
 /* Dialoge */
 dialog{border:0;padding:0;background:var(--bg);color:var(--ink);width:100%;max-width:600px;max-height:93dvh;margin:auto auto 0;border-radius:28px 28px 0 0;overscroll-behavior:contain}
 dialog::backdrop{background:#050a07a6}dialog[open]{animation:up .24s cubic-bezier(.2,.8,.3,1)}@keyframes up{from{transform:translateY(48px);opacity:0}}
-#sb{padding:18px 16px calc(26px + env(safe-area-inset-bottom,0px));display:grid;gap:14px}#sb>input,#sb>label>*,#sb .two input,#sb .two select,#sb form input,#sb .facts div,#sb>.step{background:var(--card)}#sb>.step button{background:var(--in)}#sb .card input:not([type=checkbox]),#sb .card select,#sb .card button:not(.row,.go,.txt,.bare){background:var(--in)}#sb .pick [aria-pressed=true]{background:var(--green)!important}
+#sb{padding:18px 16px calc(26px + env(safe-area-inset-bottom,0px));display:grid;gap:14px}#sb>input,#sb>label>*,#sb .two input,#sb .two select,#sb form input,#sb .facts div,#sb>.step{background:var(--card)}#sb>.step button{background:var(--in)}#sb .card input:not([type=checkbox]),#sb .card select,#sb .card button:not(.row,.go,.txt,.bare){background:var(--in)}#sb .card .chips button[aria-pressed=true]{background:var(--ink)}#sb .pick [aria-pressed=true]{background:var(--green)!important}
 #sb>.row{background:var(--card);border-radius:22px;padding:8px 18px}
 .top{display:flex;gap:12px;align-items:flex-start;justify-content:space-between}.top h2{font-size:26px;line-height:1.15;font-weight:800;letter-spacing:-.025em;padding-top:6px;overflow-wrap:break-word;hyphens:auto}.top p{margin-top:4px}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(80px + env(safe-area-inset-bottom,0px));max-width:440px;margin:auto;background:var(--ink);color:var(--bg);border-radius:26px;padding:3px 6px 3px 20px;display:none;align-items:center;gap:8px;z-index:3;min-height:52px;font-weight:500}#toast button{background:none;font-weight:700;color:inherit;text-decoration:underline;text-underline-offset:3px;padding:8px 14px}

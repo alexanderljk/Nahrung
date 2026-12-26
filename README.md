@@ -11,6 +11,7 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeit
 | `ansichten.js` | was man sieht und antippen kann |
 | `schrift/` | die Schrift DM Sans mit Lizenz |
 | `rezepte.js` | Zutaten, Rezeptkatalog und was sich einfrieren lässt |
+| `sw.js` | damit die App ohne Internet startet |
 | `config.js` | Verbindung zu Firebase für die Anmeldung |
 | `firestore.rules` | Zugriffsregeln für die Datenbank in Firebase |
 | `erinnerung.ics` | Kalendertermin „Woche planen“, sonntags 17 Uhr |
@@ -38,11 +39,13 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 
 ## Gut zu wissen
 
-- **Nach Änderungen** an einer Datei die Nummer hinter `?v=` in `index.html` erhöhen, sonst zeigen Browser noch kurz die alte Version.
+- **Nach Änderungen** an einer Datei die Nummer hinter `?v=` in `index.html` erhöhen, sonst bleibt bei allen die alte Version. Wer die App offen hat, bekommt dann den Hinweis „Neue Version ist da“.
 - **Nie „Test mode“** für Firestore wählen: Damit könnte jeder alle Daten lesen und ändern.
 - **Passwort vergessen:** Den Link verschickt Firebase selbst, das neue Passwort legt man auf einer Seite von Firebase fest.
 - **Andere Nutzer:** Sobald sich andere anmelden, verarbeitest du deren Daten, auch Gewicht. Dann brauchst du mindestens eine Datenschutzerklärung und wahrscheinlich ein Impressum.
 - **Backups** aus der App nicht in dieses Repository laden.
 - **Haltbarkeit:** Die App rechnet im Kühlschrank mit höchstens 3 Tagen, bei Fisch mit 2 und bei Reis mit 1. Das sind Richtwerte, im Zweifel wegwerfen.
+- **Ohne Internet:** Nach dem ersten Öffnen startet die App auch offline. Änderungen werden hochgeladen, sobald wieder Netz da ist.
+- **Kalorienziel:** Der Plan passt Portionsgrößen und Snack an. Wer eine Größe selbst wählt, behält sie.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.

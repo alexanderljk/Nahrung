@@ -60,7 +60,7 @@ async function connect(){mode='claude';open_('nahrung-claude');const slow=setTim
 /* ========== Zutaten und Rezepte ========== */
 const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
 for(const id in KATALOG){const[n,s,t,i,d]=KATALOG[id];CAT[id]={n,s,t,d,i:i.split(',').map(x=>{const[a,q]=x.split(' ');return[a,+q]})}}
-const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0,an:'2026-01-01'};
+const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0,an:'2026-01-01',fit:true};
 const cfg=()=>{const c={...DEF,...G('settings')};c.mp??=c.rest?2:1;return c},ings=()=>{const o={...ZUT,...G('ings')},p=G('packs');for(const k in p)if(o[k]&&p[k]>0){o[k]=[...o[k]];o[k][4]=p[k]}return o};
 const iname=(id,c=cfg())=>{const g=ings()[id];return g?(c.lf&&(g[8]||'').includes('d')?g[0]+' (laktosefrei)':g[0]):'Unbekannte Zutat'};
 // Bausteine wie die Bolognese-Soße kann man vorkochen, aber nicht direkt einplanen.
@@ -93,15 +93,29 @@ function potSize(){const c=cfg(),L=list_('m'),two=twoMains();for(let n=c.mp;n>1;
    Ab 3 laufen zwei Töpfe versetzt, einer mittags und einer abends. Töpfe, die sich überschneiden, sind in der Reihenfolge direkte Nachbarn und damit verschieden. */
 function main(s,sl){const{n,P}=potSize(),d=diff(cfg().an,s);if(!twoMains())return turnN(P,Math.floor(d/n)+50);
  if(n<3)return turnN(P,Math.floor((d*2-(sl==='m'?1:0))/n)+50);const h=Math.ceil(n/2);return turnN(P,(sl==='a'?Math.floor(d/n)*2:Math.floor((d-h)/n)*2+1)+50)}
-function tpl(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,id)=>id&&c.sl.includes(sl)?[{s:sl,r:id,p:1,st:'plan'}]:[];
+function tpl(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,id)=>id&&c.sl.includes(sl)&&!late(s,sl)?[{s:sl,r:id,p:1,st:'plan'}]:[];
  const F=list_('f'),oF=F.filter(x=>x!==c.fixf),f=R[c.fixf]&&(!we||!oF.length)?c.fixf:turn(R[c.fixf]?oF:F,s);
- return{m:[...e('f',f),...e('m',main(s,'m')),...e('a',main(s,'a')),...e('s',R[c.fixs]?c.fixs:turn(list_('s'),s))]}}
-const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||tpl(s));
-const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{m:d.m}})};
+ const ab=[...c.sl].filter(k=>late(s,k)).join('');return fitDay({...(ab&&{ab}),m:[...e('f',f),...e('m',main(s,'m')),...e('a',main(s,'a')),...e('s',R[c.fixs]?c.fixs:turn(list_('s'),s))]},s)}
+// Ist die Zeit für diese Mahlzeit heute schon vorbei? Dann wird dafür nichts mehr geplant, gekocht oder eingekauft.
+const ENDE={f:12,m:16,a:24,s:24},late=(s,sl)=>s===today()&&new Date().getHours()>=ENDE[sl];
+/* Portionen ans Tagesziel anpassen: probiert Größen durch und nimmt die beste Mischung.
+   Snack und Frühstück ändern sich eher als Hauptgerichte. Fest bleibt, was gegessen, auswärts, abgewandelt, schon vorgekocht oder selbst eingestellt (ps) ist. */
+const ANTEIL={f:.22,m:.3,a:.3,s:.18},STUFEN=[.75,1,1.25,1.5],ZAEH={f:.08,m:.12,a:.12,s:.05};
+// Hat man erst später am Tag angefangen (ab: Mahlzeiten, die da schon vorbei waren), zählt nur der Rest des Tages.
+function goal(d){const c=cfg(),all=[...c.sl].reduce((a,k)=>a+ANTEIL[k],0),off=[...c.sl].filter(k=>d.ab?.includes(k)&&!d.m.some(m=>m.s===k)).reduce((a,k)=>a+ANTEIL[k],0);return c.kcal*(1-off/all)}
+function fitDay(d,s,src={}){const c=cfg();if(!c.fit)return d;const Z=goal(d),P=c.prot*Z/c.kcal,free=[];let k0=0,p0=0;
+ d.m.forEach((m,i)=>{if(m.st==='skip'&&!m.au)return;const o=src[s+'|'+i],v=val(m),one=val({...m,p:1});
+  if(m.o||m.i||m.ps||m.st==='eaten'||late(s,m.s)||(o&&(o.k==='k'||o.k==='t'||o.j?.x))||free.length>5){if(m.st!=='skip'){k0+=v.k;p0+=v.p}}else free.push({i,s:m.s,k:one.k,p:one.p,o:m.s==='s'?[.5,...STUFEN,...(m.u?[]:[0])]:STUFEN})});
+ if(!free.length)return d;let best=1e9,pick=null;(function go(n,k,p,strafe,set){if(strafe>=best)return;if(n===free.length){const x=Math.max(0,Math.abs(k-Z)/Z-.02)+Math.max(0,.9-p/P)*.15+strafe;if(x<best){best=x;pick=set}return}const f=free[n];for(const q of f.o)go(n+1,k+f.k*q,p+f.p*q,strafe+Math.abs(q-1)*ZAEH[f.s],[...set,q])})(0,k0,p0,0,[]);
+ free.forEach((f,n)=>{const m=d.m[f.i],q=pick[n];if(q){m.p=q;m.st='plan';delete m.au}else{m.p=1;m.st='skip';m.au=1}});return d}
+// Hält den Plan der nächsten zwei Wochen in Ordnung: nichts doppelt am Tag, Kalorien nah am Ziel
+function tidy(){unique();if(!cfg().fit)return;const{src}=flow(14);for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const a=JSON.stringify(G(mk(s))[s].m),d=fitDay(day(s),s,src);if(JSON.stringify(d.m)!==a)setDay(s,d)}}
+const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||(s<today()?{m:[]}:tpl(s)));
+const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{...(d.ab&&{ab:d.ab}),m:d.m}})};
 // Hält die nächsten 7 Tage fest, damit neue Rezepte nicht den Plan umwerfen, für den schon eingekauft wurde.
-function freeze(){if(Object.keys(recs()).length<5)return;unique();const o={};for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s])(o[mk(s)]??={})[s]=tpl(s)}for(const k in o)put(k,{...G(k),...o[k]})}
+function freeze(){if(Object.keys(recs()).length<5)return;const o={};for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s])(o[mk(s)]??={})[s]=tpl(s)}for(const k in o)put(k,{...G(k),...o[k]});tidy()}
 // Plant ab heute Abend neu. Gegessenes, Auswärtiges und selbst Ausgesuchtes (u) bleibt.
-function regen(){for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),stay=o.m.filter(m=>m.st!=='plan'||m.o||m.u||(!j&&m.s!=='a'));setDay(s,{m:[...stay,...tpl(s).m.filter(m=>(j||m.s==='a')&&!stay.some(x=>x.s===m.s))]})}unique()}
+function regen(){for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),stay=o.m.filter(m=>(m.st!=='plan'&&!m.au)||m.o||m.u||(!j&&m.s!=='a'));setDay(s,{ab:o.ab,m:[...stay,...tpl(s).m.filter(m=>(j||m.s==='a')&&!stay.some(x=>x.s===m.s))]})}tidy()}
 const twin=(d,i)=>d.m.findIndex((m,k)=>k!==i&&!m.o&&!d.m[i].o&&m.r===d.m[i].r&&m.st!=='skip'&&/[ma]/.test(m.s)&&/[ma]/.test(d.m[i].s));
 // Steht ein Gericht mittags und abends im Plan, bekommt eine der beiden Mahlzeiten ein anderes. Nur was man selbst doppelt gewählt hat (d2), bleibt.
 function unique(){for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const d=day(s),a=d.m.findIndex((m,i)=>m.st==='plan'&&!m.d2&&twin(d,i)>=0);if(a<0)continue;const b=twin(d,a),x=d.m[a],y=d.m[b];if(y.d2)continue;
@@ -122,22 +136,22 @@ function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),u
  const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h}};
  if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
 function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;for(const k in u){if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
-function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
+function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;delete e.au;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 let cnt=0;
 function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id='p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
-function flow(H=11,start_=today()){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
- for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,last:s,x:1});
-  day(s).m.forEach((e,i)=>{if(e.st!=='plan'||e.o)return;let q=e.p,o=null;for(const b of pool)if(q>0&&!e.i&&b.r===e.r&&b.left>0&&good(b,s)){const h=Math.min(b.left,q);b.left-=h;q-=h;o={k:b.l}}
-   const join=(k,h)=>{k.eat+=h;k.last=s;if(diff(k.d,s)>shelf(k.r))k.fz+=h;q-=h;o={k:'j',j:k}};
+function flow(H=11,start_=today(),all=false){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
+ for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,c:0,ci:0,last:s,x:1});
+  day(s).m.forEach((e,i)=>{if(e.st!=='plan'||e.o||(!all&&late(s,e.s)))return;let q=e.p,o=null;for(const b of pool)if(q>0&&!e.i&&b.r===e.r&&b.left>0&&good(b,s)){const h=Math.min(b.left,q);b.left-=h;q-=h;o={k:b.l}}
+   const join=(k,h)=>{const ice=diff(k.d,s)>shelf(k.r);k.eat+=h;k.c++;k.last=s;if(ice){k.fz+=h;k.ci++}q-=h;o={k:'j',j:k,ice}},room=k=>diff(k.d,s)<=shelf(k.r)?k.c-k.ci<c.mp:k.c<Math.max(4,c.mp);
    for(const k of J)if(q>0&&!e.i&&k.x&&k.r===e.r&&k.left>0&&diff(k.d,s)<=reach(k.r)){const h=Math.min(k.left,q);k.left-=h;join(k,h)}
-   if(q>0){const k=c.mp>1&&!e.i&&rec(e.r).s==='m'&&J.find(k=>!k.x&&!k.i&&k.r===e.r&&k.n+q<=Math.max(4,c.mp)&&diff(k.d,s)<=reach(k.r));if(k){k.n+=q;join(k,q)}else{const k={r:e.r,i:e.i,d:s,n:q,left:0,eat:0,fz:0,last:s,at:s+'|'+i};J.push(k);join(k,q);o={k:'new',j:k}}}
+   if(q>0){const k=c.mp>1&&!e.i&&rec(e.r).s==='m'&&J.find(k=>!k.x&&!k.i&&k.r===e.r&&room(k)&&diff(k.d,s)<=reach(k.r));if(k){k.n+=q;join(k,q)}else{const k={r:e.r,i:e.i,d:s,n:q,left:0,eat:0,fz:0,c:0,ci:0,last:s,at:s+'|'+i};J.push(k);join(k,q);o={k:'new',j:k}}}
    src[s+'|'+i]=o})}
  return{J,src}}
 // „Lief wie geplant“: isst alles in yes, lässt den Rest aus und kocht dabei die Töpfe, die an dem Tag dran waren.
 function confirmDay(s,yes){day(s).m.forEach((m,i)=>{if(m.st==='plan'&&!yes.has(i))state(s,i,'skip')});const rid=id=>{const c={...G('cooks')};delete c[id];put('cooks',c)};
- for(const i of yes){const e=day(s).m[i];if(e?.st!=='plan')continue;const o=e.o?null:flow(11,s).src[s+'|'+i],k=o?.j;if(k&&k.d===s&&k.n>e.p&&(k.x||o.k==='new')){cooked(k.r,k.n,k.x&&freezes(k.r)?k.fz+k.left:k.fz,s);if(k.id)rid(k.id)}state(s,i,'eaten')}
+ for(const i of yes){const e=day(s).m[i];if(e?.st!=='plan')continue;const o=e.o?null:flow(11,s,true).src[s+'|'+i],k=o?.j;if(k&&k.d===s&&k.n>e.p&&(k.x||o.k==='new')){cooked(k.r,k.n,k.x&&freezes(k.r)?k.fz+k.left:k.fz,s);if(k.id)rid(k.id)}state(s,i,'eaten')}
  for(const[id,k]of Object.entries(G('cooks')))if(k.d===s&&s<today()){cooked(k.r,k.n,freezes(k.r)?Math.max(0,k.n-2):0,s);rid(id)}}
 // Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Knapp daneben (15 %) zählt als genug.
 // L = Einkaufsliste, Q = Dinge wie Öl oder Honig, die man meistens noch hat und nur kurz prüft.
@@ -151,7 +165,7 @@ function shop(n){const need={},st=G('stock'),I=ings(),B=G('basics'),C=G('cart'),
 /* ========== Auswahl für eine Mahlzeit ========== */
 const mains=()=>['m','a'].filter(x=>cfg().sl.includes(x));
 // Alle offenen Hauptmahlzeiten der nächsten Tage in der Reihenfolge, in der sie gegessen werden
-function line_(from,n=8){const o=[];for(let j=0;j<n;j++){const s=add(from,j);day(s).m.forEach((m,i)=>{if((m.s==='m'||m.s==='a')&&m.st==='plan')o.push({s,i,m})})}return o}
+function line_(from,n=8){const o=[];for(let j=0;j<n;j++){const s=add(from,j);day(s).m.forEach((m,i)=>{if((m.s==='m'||m.s==='a')&&m.st==='plan'&&!late(s,m.s))o.push({s,i,m})})}return o}
 function options(s,i){const e=day(s).m[i],g=/[ma]/.test(e.s)?'m':e.s,R=recs(),B=batches().filter(b=>good(b,s)&&b.n>=.5&&rec(b.r).s===g&&!rec(b.r).part).sort((a,b)=>(a.l==='t')-(b.l==='t')||lasts(a)-lasts(b)),o=[],day_=new Set(day(s).m.filter((m,k)=>k!==i&&m.st!=='skip'&&!m.o).map(m=>m.r)),has=r=>o.some(x=>x.r===r)||day_.has(r),put_=(r,t,k)=>{if(r&&!has(r))o.push({r,t,k})};
  B.filter(b=>b.l==='k').slice(0,2).forEach(b=>put_(b.r,lasts(b)<1?'Muss heute weg':'Fertig im Kühlschrank','k'));if(!e.o&&!o.some(x=>x.r===e.r))o.push({r:e.r,t:'Geplant',k:'p'});B.filter(b=>b.l==='t').slice(0,1).forEach(b=>put_(b.r,'Aus dem Tiefkühler','k'));
  const C=Object.keys(R).filter(id=>R[id].s===g),last=new Set;for(let j=-4;j<0;j++)(G(mk(add(s,j)))[add(s,j)]?.m||[]).forEach(m=>m.st==='eaten'&&last.add(m.r));
@@ -162,10 +176,10 @@ function options(s,i){const e=day(s).m[i],g=/[ma]/.test(e.s)?'m':e.s,R=recs(),B=
 function choose(s,i,ent){const e=day(s).m[i],old=e.r,note=[],set=(x,v)=>{const d=day(x.s),o=d.m[x.i];d.m[x.i]={s:o.s,p:o.p||1,st:'plan',...v};setDay(x.s,d)};if(e.used)give(e.used);
  const main_=(e.s==='m'||e.s==='a')&&!e.o&&!ent.i&&old!==ent.r,Q=main_?line_(s):[],at=Q.findIndex(x=>x.s===s&&x.i===i),run=(k,r)=>{const o=[];for(;k<Q.length&&Q[k].m.r===r&&!Q[k].m.o&&!Q[k].m.i;k++)o.push(Q[k]);return o};
  const dbl=ent.r&&twin({m:day(s).m.map((m,k)=>k===i?{...m,o:0,r:ent.r}:m)},i)>=0?{d2:1}:{};
- if(!main_||at<0||e.i){set({s,i},{...ent,u:1,...dbl});unique();return''}
+ if(!main_||at<0||e.i){set({s,i},{...ent,u:1,...dbl});tidy();return''}
  const fromB=ent.o||batches().some(b=>b.r===ent.r&&good(b,s)),A=fromB?[Q[at]]:run(at,old),rest=Q.slice(at+A.length),later=ent.r?rest.findIndex(x=>x.m.r===ent.r&&!x.m.i):-1;let to=[];
  if(later>=0)to=run(at+A.length+later,ent.r).slice(0,Math.max(1,A.length));else if(!rest.slice(0,4).some(x=>x.m.r===old)&&cover(rec(old)).x>=.5){const k=rest.findIndex(x=>!x.m.u&&!x.m.o);if(k>=0)to=run(at+A.length+k,rest[k].m.r).slice(0,Math.max(1,A.length))}
- A.forEach((x,k)=>set(x,k?{r:ent.r,p:x.m.p}:{p:x.m.p,...ent,u:1,...dbl}));to.forEach(x=>set(x,{r:old,p:x.m.p}));unique();return to.length?rec(old).n+' gibt es dann '+(to[0].s===today()?'heute Abend':to[0].s===add(today(),1)?'morgen':'am '+D(to[0].s).toLocaleDateString('de-DE',{weekday:'long'})):''}
+ A.forEach((x,k)=>set(x,k?{r:ent.r,p:x.m.p}:{p:x.m.p,...ent,u:1,...dbl}));to.forEach(x=>set(x,{r:old,p:x.m.p}));tidy();return to.length?rec(old).n+' gibt es dann '+(to[0].s===today()?'heute Abend':to[0].s===add(today(),1)?'morgen':'am '+D(to[0].s).toLocaleDateString('de-DE',{weekday:'long'})):''}
 function exchange(a,b){const x=day(a.d).m[a.i],y=day(b.d).m[b.i],f=(m,s)=>({...m,s,u:1});if(a.d===b.d){const d=day(a.d);d.m[a.i]=f(y,x.s);d.m[b.i]=f(x,y.s);setDay(a.d,d)}else{const d=day(a.d),e=day(b.d);d.m[a.i]=f(y,x.s);e.m[b.i]=f(x,y.s);setDay(a.d,d);setDay(b.d,e)}}
 
 function cover(r,f=1){const st=G('stock'),have=[],miss=[],ready=a=>batches().filter(b=>b.r===a).reduce((x,b)=>x+b.n,0);for(const[a,q]of r.i){if(basic(a))continue;const ok=MAKE[a]?ready(a)>=q*f||MAKE[a].every(([b,z])=>basic(b)||(st[b]||0)>=z*q*f*.7):(st[a]||0)>=q*f*.7;(ok?have:miss).push(a)}return{have,miss,x:have.length/Math.max(1,have.length+miss.length)}}
