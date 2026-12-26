@@ -61,14 +61,16 @@ async function connect(){mode='claude';open_('nahrung-claude');const slow=setTim
 const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
 for(const id in KATALOG){const[n,s,t,i,d]=KATALOG[id];CAT[id]={n,s,t,d,i:i.split(',').map(x=>{const[a,q]=x.split(' ');return[a,+q]})}}
 const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0,an:'2026-01-01'};
-const cfg=()=>{const c={...DEF,...G('settings')};c.mp??=c.rest?2:1;return c},ings=()=>({...ZUT,...G('ings')});
+const cfg=()=>{const c={...DEF,...G('settings')};c.mp??=c.rest?2:1;return c},ings=()=>{const o={...ZUT,...G('ings')},p=G('packs');for(const k in p)if(o[k]&&p[k]>0){o[k]=[...o[k]];o[k][4]=p[k]}return o};
 const iname=(id,c=cfg())=>{const g=ings()[id];return g?(c.lf&&(g[8]||'').includes('d')?g[0]+' (laktosefrei)':g[0]):'Unbekannte Zutat'};
 // Bausteine wie die Bolognese-Soße kann man vorkochen, aber nicht direkt einplanen.
 const PARTS={bolo:{n:'Bolognese-Soße',s:'m',t:45,i:MAKE.bolo,part:1,d:'Zwiebeln und Hack in Öl krümelig anbraten. Tomatenmark kurz mitrösten. Tomaten dazu und mindestens 30 Minuten köcheln.'}};
 const ALL=()=>({...CAT,...G('ideas'),...G('recipes')}),rec=id=>ALL()[id]||PARTS[id]||{n:'Gelöschtes Rezept',i:[],s:'m',d:''};
 const recs=()=>{const a=ALL(),t=G('taste'),own=G('recipes'),o={};for(const id in a)if(t[id]===1||(own[id]&&t[id]!==-1))o[id]=a[id];return o};
 function nut(list){let k=0,p=0;const I=ings();for(const[id,q]of list){if(MAKE[id]){const n=nut(MAKE[id]);k+=n.k*q;p+=n.p*q;continue}const g=I[id];if(!g)continue;const z=/^(g|ml)$/.test(g[1])?q/100:q;k+=g[2]*z;p+=g[3]*z}return{k,p}}
-const val=e=>{if(e.o)return{k:+e.k||0,p:+e.pr||0};const n=nut(rec(e.r).i);return{k:n.k*e.p,p:n.p*e.p}},title=e=>e.o?e.n:rec(e.r).n;
+// Eine Mahlzeit kann vom Rezept abweichen, dann steht die eigene Zutatenliste in e.i.
+const items=e=>e.i||rec(e.r).i;
+const val=e=>{if(e.o)return{k:+e.k||0,p:+e.pr||0};const n=nut(items(e));return{k:n.k*e.p,p:n.p*e.p}},title=e=>e.o?e.n:rec(e.r).n;
 const tags=id=>(ings()[id]?.[8]||''),basic=id=>tags(id).includes('g')||['milk','whey'].includes(id);
 const allowed=(r,c)=>!r.i.some(([a])=>{const t=tags(a);return(c.veg&&/[mfp]/.test(t))||(c.nofish&&t.includes('f'))||(c.nopork&&t.includes('p'))||(c.nonuts&&t.includes('n'))});
 
@@ -108,23 +110,46 @@ function use_(list,f,r){const st={...G('stock')},pr=copy(G('prep')),used={};
  const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h}};
  if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
 function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;for(const k in u){if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
-function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(rec(e.r).i,e.p,e.r);setDay(s,d)}
+function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r);setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 function cooked(r,n,fz){use_(rec(r).i,n);const pr=copy(G('prep')),id='p'+Date.now().toString(36),d=today();for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
 function flow(H=11){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
  for(let j=0;j<H;j++){const s=add(today(),j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,last:s,x:1});
-  day(s).m.forEach((e,i)=>{if(e.st!=='plan'||e.o)return;let q=e.p,o=null;for(const b of pool)if(q>0&&b.r===e.r&&b.left>0&&good(b,s)){const h=Math.min(b.left,q);b.left-=h;q-=h;o={k:b.l}}
+  day(s).m.forEach((e,i)=>{if(e.st!=='plan'||e.o)return;let q=e.p,o=null;for(const b of pool)if(q>0&&!e.i&&b.r===e.r&&b.left>0&&good(b,s)){const h=Math.min(b.left,q);b.left-=h;q-=h;o={k:b.l}}
    const join=(k,h)=>{k.eat+=h;k.last=s;if(diff(k.d,s)>shelf(k.r))k.fz+=h;q-=h;o={k:'j',j:k}};
-   for(const k of J)if(q>0&&k.x&&k.r===e.r&&k.left>0&&diff(k.d,s)<=reach(k.r)){const h=Math.min(k.left,q);k.left-=h;join(k,h)}
-   if(q>0){const k=c.mp>1&&rec(e.r).s==='m'&&J.find(k=>!k.x&&k.r===e.r&&k.n+q<=Math.max(4,c.mp)&&diff(k.d,s)<=reach(k.r));if(k){k.n+=q;join(k,q)}else{const k={r:e.r,d:s,n:q,left:0,eat:0,fz:0,last:s,at:s+'|'+i};J.push(k);join(k,q);o={k:'new',j:k}}}
+   for(const k of J)if(q>0&&!e.i&&k.x&&k.r===e.r&&k.left>0&&diff(k.d,s)<=reach(k.r)){const h=Math.min(k.left,q);k.left-=h;join(k,h)}
+   if(q>0){const k=c.mp>1&&!e.i&&rec(e.r).s==='m'&&J.find(k=>!k.x&&!k.i&&k.r===e.r&&k.n+q<=Math.max(4,c.mp)&&diff(k.d,s)<=reach(k.r));if(k){k.n+=q;join(k,q)}else{const k={r:e.r,i:e.i,d:s,n:q,left:0,eat:0,fz:0,last:s,at:s+'|'+i};J.push(k);join(k,q);o={k:'new',j:k}}}
    src[s+'|'+i]=o})}
  return{J,src}}
-// Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Artikel im Wagen bleiben sichtbar, bis sie im Vorrat sind.
-function shop(n){const need={},st=G('stock'),I=ings(),B=G('basics'),end=add(today(),n),part={};for(const b of batches())if(MAKE[b.r])part[b.r]=(part[b.r]||0)+b.n;let cook=0;
- for(const k of flow(n+7).J){if(k.d>=end)continue;for(const[a,q]of rec(k.r).i){let z=q*k.n;if(MAKE[a]){const h=Math.min(part[a]||0,z);part[a]=(part[a]||0)-h;z-=h;cook+=z;MAKE[a].forEach(([b,w])=>need[b]=(need[b]||0)+w*z)}else need[a]=(need[a]||0)+z}if(MAKE[k.r])part[k.r]=(part[k.r]||0)+k.n}
- const L=[];for(const id in I){if(MAKE[id])continue;const g=I[id],min=B[id]?(g[4]>1?g[4]*.25:1):0,miss=Math.max(need[id]||0,min)-(st[id]||0);if(miss>.01){const c=Math.ceil(miss/g[4]-1e-6);L.push({id,g,c,q:c*g[4],need:need[id]||0})}else if(G('cart')[id])L.push({id,g,c:Math.round(G('cart')[id]/g[4]),q:G('cart')[id],need:0})}return{L,cook}}
-const pack=(c,g)=>g[4]===1?c+' Stück':c+' × '+f0(g[4])+' '+g[1];
+// Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Knapp daneben (15 %) zählt als genug.
+// L = Einkaufsliste, Q = Dinge wie Öl oder Honig, die man meistens noch hat und nur kurz prüft.
+const staple=id=>id==='whey'||id==='butter'||(tags(id).includes('g')&&ings()[id][5]===AIS[4]);
+function shop(n){const need={},st=G('stock'),I=ings(),B=G('basics'),C=G('cart'),Y=G('buy'),end=add(today(),n),part={},why_={};for(const b of batches())if(MAKE[b.r])part[b.r]=(part[b.r]||0)+b.n;
+ const want=(a,q,r)=>{need[a]=(need[a]||0)+q;(why_[a]??=new Set).add(r)};
+ for(const k of flow(n+7).J){if(k.d>=end)continue;for(const[a,q]of k.i||rec(k.r).i){let z=q*k.n;if(MAKE[a]){const h=Math.min(part[a]||0,z);part[a]=(part[a]||0)-h;z-=h;if(z>0)MAKE[a].forEach(([b,w])=>want(b,w*z,k.r))}else want(a,z,k.r)}if(MAKE[k.r])part[k.r]=(part[k.r]||0)+k.n}
+ const L=[],Q=[];for(const id in I){if(MAKE[id])continue;const g=I[id],nd=need[id]||0,have=st[id]||0,min=B[id]?(g[4]>1?g[4]*.25:1):0,miss=nd-have>nd*.15?nd-have:min>have?min-have:0,row={id,g,need:nd,why:[...(why_[id]||[])]};
+  if(C[id])L.push({...row,c:Math.max(1,Math.round(C[id]/g[4])),q:C[id]});else if(miss>0){const c=Math.max(1,Math.ceil(miss/g[4]-.15));if(staple(id)&&!Y[id]&&!B[id])Q.push(row);else L.push({...row,c,q:c*g[4]})}else if(Y[id])L.push({...row,c:1,q:g[4]})}
+ return{L,Q}}
+/* ========== Auswahl für eine Mahlzeit ========== */
+const mains=()=>['m','a'].filter(x=>cfg().sl.includes(x));
+// Alle offenen Hauptmahlzeiten der nächsten Tage in der Reihenfolge, in der sie gegessen werden
+function line_(from,n=8){const o=[];for(let j=0;j<n;j++){const s=add(from,j);day(s).m.forEach((m,i)=>{if((m.s==='m'||m.s==='a')&&m.st==='plan')o.push({s,i,m})})}return o}
+function options(s,i){const e=day(s).m[i],g=/[ma]/.test(e.s)?'m':e.s,R=recs(),B=batches().filter(b=>good(b,s)&&b.n>=.5&&rec(b.r).s===g&&!rec(b.r).part).sort((a,b)=>(a.l==='t')-(b.l==='t')||lasts(a)-lasts(b)),o=[],has=r=>o.some(x=>x.r===r),put_=(r,t,k)=>{if(r&&!has(r))o.push({r,t,k})};
+ B.filter(b=>b.l==='k').slice(0,2).forEach(b=>put_(b.r,lasts(b)<1?'Muss heute weg':'Fertig im Kühlschrank','k'));if(!e.o)put_(e.r,'Geplant','p');B.filter(b=>b.l==='t').slice(0,1).forEach(b=>put_(b.r,'Aus dem Tiefkühler','k'));
+ const C=Object.keys(R).filter(id=>R[id].s===g),last=new Set;for(let j=-4;j<0;j++)(G(mk(add(s,j)))[add(s,j)]?.m||[]).forEach(m=>m.st==='eaten'&&last.add(m.r));
+ C.map(id=>({id,x:cover(R[id]).x})).filter(c=>c.x>=.75&&!has(c.id)).sort((a,b)=>b.x-a.x||last.has(a.id)-last.has(b.id)).slice(0,1).forEach(c=>put_(c.id,'Alles da','v'));
+ C.filter(id=>!has(id)).sort((a,b)=>last.has(a)-last.has(b)||hash(a+s+e.s)-hash(b+s+e.s)).slice(0,Math.max(1,5-o.length)).forEach(id=>put_(id,'Zur Abwechslung','n'));return o}
+/* Anderes Gericht nehmen, ohne dass das alte verloren geht:
+   Ist das neue ohnehin bald geplant, tauschen beide den Platz. Sonst rutscht das alte nach hinten, wenn die Zutaten schon da sind. */
+function choose(s,i,ent){const e=day(s).m[i],old=e.r,note=[],set=(x,v)=>{const d=day(x.s),o=d.m[x.i];d.m[x.i]={s:o.s,p:o.p||1,st:'plan',...v};setDay(x.s,d)};if(e.used)give(e.used);
+ const main_=(e.s==='m'||e.s==='a')&&!e.o&&!ent.i&&old!==ent.r,Q=main_?line_(s):[],at=Q.findIndex(x=>x.s===s&&x.i===i),run=(k,r)=>{const o=[];for(;k<Q.length&&Q[k].m.r===r&&!Q[k].m.o&&!Q[k].m.i;k++)o.push(Q[k]);return o};
+ if(!main_||at<0||e.i){set({s,i},{...ent,u:1});return''}
+ const fromB=ent.o||batches().some(b=>b.r===ent.r&&good(b,s)),A=fromB?[Q[at]]:run(at,old),rest=Q.slice(at+A.length),later=ent.r?rest.findIndex(x=>x.m.r===ent.r&&!x.m.i):-1;let to=[];
+ if(later>=0)to=run(at+A.length+later,ent.r).slice(0,Math.max(1,A.length));else if(!rest.slice(0,4).some(x=>x.m.r===old)&&cover(rec(old)).x>=.5){const k=rest.findIndex(x=>!x.m.u&&!x.m.o);if(k>=0)to=run(at+A.length+k,rest[k].m.r).slice(0,Math.max(1,A.length))}
+ A.forEach((x,k)=>set(x,k?{r:ent.r,p:x.m.p}:{p:x.m.p,...ent,u:1}));to.forEach(x=>set(x,{r:old,p:x.m.p}));return to.length?rec(old).n+' gibt es dann '+(to[0].s===today()?'heute Abend':to[0].s===add(today(),1)?'morgen':'am '+D(to[0].s).toLocaleDateString('de-DE',{weekday:'long'})):''}
+function exchange(a,b){const x=day(a.d).m[a.i],y=day(b.d).m[b.i],f=(m,s)=>({...m,s,u:1});if(a.d===b.d){const d=day(a.d);d.m[a.i]=f(y,x.s);d.m[b.i]=f(x,y.s);setDay(a.d,d)}else{const d=day(a.d),e=day(b.d);d.m[a.i]=f(y,x.s);e.m[b.i]=f(x,y.s);setDay(a.d,d);setDay(b.d,e)}}
+
 function cover(r,f=1){const st=G('stock'),have=[],miss=[],ready=a=>batches().filter(b=>b.r===a).reduce((x,b)=>x+b.n,0);for(const[a,q]of r.i){if(basic(a))continue;const ok=MAKE[a]?ready(a)>=q*f||MAKE[a].every(([b,z])=>basic(b)||(st[b]||0)>=z*q*f*.7):(st[a]||0)>=q*f*.7;(ok?have:miss).push(a)}return{have,miss,x:have.length/Math.max(1,have.length+miss.length)}}
 
 /* ========== Vorschläge: lernt aus Ja und Nein ========== */

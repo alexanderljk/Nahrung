@@ -7,6 +7,7 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeit
 | `index.html` | Grundgerüst der Seite |
 | `stil.css` | Aussehen, Farben und Schriften |
 | `daten.js` | Konto, Speichern, Plan, Vorrat und Vorschläge |
+| `text.js` | ungefähre Mengen, Packungen und Zutaten aus frei geschriebenem Text |
 | `ansichten.js` | was man sieht und antippen kann |
 | `schrift/` | die Schrift DM Sans mit Lizenz |
 | `rezepte.js` | Zutaten, Rezeptkatalog und was sich einfrieren lässt |
@@ -42,4 +43,5 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Andere Nutzer:** Sobald sich andere anmelden, verarbeitest du deren Daten, auch Gewicht. Dann brauchst du mindestens eine Datenschutzerklärung und wahrscheinlich ein Impressum.
 - **Backups** aus der App nicht in dieses Repository laden.
 - **Haltbarkeit:** Die App rechnet im Kühlschrank mit höchstens 3 Tagen, bei Fisch mit 2 und bei Reis mit 1. Das sind Richtwerte, im Zweifel wegwerfen.
+- **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.
