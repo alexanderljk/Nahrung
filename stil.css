@@ -39,8 +39,8 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 /* Kopfbereich mit großer Zahl */
 .hero{color:#fff;margin:-18px -16px 0;padding:14px 16px 26px;background:radial-gradient(90% 70% at 100% 0,#7fc04a70,transparent 70%),radial-gradient(80% 80% at 0 100%,#0a4a52b0,transparent 70%),linear-gradient(160deg,#0b5a3a,#147a50);border-radius:0 0 32px 32px}
 .hero small,.hero p{color:#fff}.hero .ic,.hero .pill{background:#ffffff26}.hero .pill{border-radius:24px;gap:0}.hero .pill .ic{background:none}.pill .bare{font-weight:700;min-width:88px;min-height:44px;padding:0 4px;text-align:center}
-.dial{position:relative;max-width:264px;margin:6px auto 0}.dial svg{width:100%;display:block}.dial>div{position:absolute;inset:18% 0 0;text-align:center;display:grid;align-content:center;padding-bottom:8%}.dial b{font-size:54px;font-weight:800;letter-spacing:-.04em;line-height:1.05}.dial small{font-size:16px}
-.macro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin:0 auto 20px;max-width:420px}.macro b{display:block;font-size:17px;font-weight:700}
+.dial{position:relative;max-width:216px;margin:6px auto 0}.dial svg{width:100%;display:block}.dial>div{position:absolute;inset:18% 0 0;text-align:center;display:grid;align-content:center;padding-bottom:8%}.dial b{font-size:46px;font-weight:800;letter-spacing:-.04em;line-height:1.05}.dial small{font-size:16px}
+.macro{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));text-align:center;margin:2px auto 16px;max-width:420px}.macro b{display:block;font-size:17px;font-weight:700}
 .acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));max-width:420px;margin:auto}.acts button{background:none;color:#fff;padding:0;display:grid;justify-items:center;gap:7px;font-size:14px}.acts .ti{width:54px;height:54px;background:#ffffff2b;color:#fff}
 .hero.sm{margin:0;border-radius:26px;padding:22px 20px 20px}.hero.sm h2{font-size:30px;line-height:1.1;font-weight:800;letter-spacing:-.03em;margin:4px 0 10px;overflow-wrap:break-word;hyphens:auto}
 
@@ -65,6 +65,11 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 .opt{flex:0 0 154px;min-height:138px;scroll-snap-align:start;border-radius:20px;padding:14px;background:var(--in);text-align:left;display:flex;flex-direction:column;gap:5px;line-height:1.25;font-weight:400}.opt b{font-size:17px;font-weight:700;overflow-wrap:break-word;hyphens:auto}.opt small:last-child{margin-top:auto}.opt.k{background:light-dark(#d9eef1,#1b383d)}.opt.k small{color:light-dark(#0f5966,#9bdce6)}.opt.v{background:light-dark(#dbf0df,#1f3a28)}.opt.v small{color:light-dark(#176b3c,#9be3b6)}
 .opt[aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--green)}.opt.plus{flex-basis:118px;align-items:center;justify-content:center;text-align:center}.opt.plus b{font-size:15px}.opt.plus svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .chips.sub{padding:0 0 12px}.read{margin-bottom:4px}.read span{background:var(--in);border-radius:14px;padding:7px 12px;font-size:15px}.row select{width:auto;max-width:170px;margin:0}.row>button:not(.bare){background:var(--in);padding:8px 16px}.lv{font-size:26px!important}.swp{position:sticky;top:8px;z-index:1;box-shadow:0 6px 24px #0003}.swp button{background:var(--in)}.ing b small{color:var(--soft);font-weight:400;text-align:right}.row .bare{min-height:44px;border-radius:8px;text-align:left;font-weight:400}.bare.off b{color:var(--soft);text-decoration:line-through}
+
+/* Routine */
+.lust>.two{margin-top:14px}.dots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:10px 0 8px;text-align:center}.dots i{display:grid;place-items:center;width:32px;height:32px;margin:0 auto 4px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--line)}.dots .half i{background:light-dark(#cfe6d8,#234233);box-shadow:none}.dots .ok i{background:var(--green);box-shadow:none}.dots svg{width:18px;height:18px;fill:none;stroke:var(--on);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.stp{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.stp i{height:5px;border-radius:3px;background:light-dark(#d8ddd5,#2a322d)}.stp .on{background:var(--green)}
+.cal{color:var(--ink);text-decoration:none}.cal b{display:block}.cal>svg{width:18px;height:18px;fill:none;stroke:var(--soft);stroke-width:2}label.row small{display:inline;margin-left:4px}.txt.mid{justify-self:center}
 
 /* Fertige Portionen */
 .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
@@ -115,7 +120,7 @@ dialog::backdrop{background:#050a07a6}dialog[open]{animation:up .24s cubic-bezie
   .tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
 }
 @media(min-width:980px){
-  .t-heute .hero{display:grid;grid-template-columns:240px minmax(0,1fr) minmax(0,1.1fr);gap:4px 28px;align-items:center;padding-inline:28px}.t-heute .hero>.r{grid-column:1/-1;justify-content:center}.t-heute .hero>.r>.ic{display:none}.dial{margin:0;width:240px}.macro,.acts{margin:0;width:100%}.macro{grid-template-columns:1fr;gap:10px;text-align:left}.macro b{font-size:22px}.macro div{display:flex;align-items:baseline;gap:8px}.macro small{font-size:15px}
+  .t-heute .hero{display:grid;grid-template-columns:240px minmax(0,1fr) minmax(0,1.1fr);gap:4px 28px;align-items:center;padding-inline:28px}.t-heute .hero>.r{grid-column:1/-1;justify-content:center}.t-heute .hero>.r>.ic{display:none}.dial{margin:0;width:240px;max-width:none}.dial b{font-size:54px}.macro,.acts{margin:0;width:100%}.macro{grid-template-columns:1fr;gap:10px;text-align:left}.macro b{font-size:22px}.macro div{display:flex;align-items:baseline;gap:8px}.macro small{font-size:15px}
   .wid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}.wid.even{grid-template-columns:repeat(2,minmax(0,1fr))}.col{gap:16px}
   .week{grid-template-columns:repeat(7,minmax(0,1fr));gap:0;background:var(--card);border-radius:22px;padding:14px 6px}
   .day.card{background:none;padding:0 8px;border-radius:0;display:grid;grid-template-rows:subgrid;grid-row:1/-1;border-left:1px solid var(--line)}.day.card:first-child{border:0}

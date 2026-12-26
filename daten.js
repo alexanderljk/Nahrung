@@ -46,16 +46,16 @@ async function pull(first){const here=store,L=await rows();if(here!==store)retur
  if(first&&!L.length&&!Object.keys(S).length){const g=ls.get('nahrung-gast');if(g&&Object.keys(g).length)for(const k in g){S[k]=g[k];dirty.add(k)}}
  ready=true;keep();[...dirty].forEach(flush)}
 async function enter(){mode='fb';lerr=lok='';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
- try{await pull(true);net()}catch(e){if(!ses)return;ready=true;net(e)}render()}
+ try{await pull(true);net();freeze()}catch(e){if(!ses)return;ready=true;net(e)}render()}
 function leave(){ls.del(store);ls.del(store+'-offen');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
-const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;render()};
+const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;freeze();render()};
 const BAD='E-Mail oder Passwort stimmt nicht.';
 const MSG={INVALID_LOGIN_CREDENTIALS:BAD,EMAIL_NOT_FOUND:BAD,INVALID_PASSWORD:BAD,INVALID_EMAIL:'Diese E-Mail-Adresse ist ungültig.',EMAIL_EXISTS:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',WEAK_PASSWORD:'Das Passwort ist zu schwach. Nimm ein längeres.',PASSWORD_DOES_NOT_MEET_REQUIREMENTS:'Das Passwort erfüllt die Vorgaben nicht. Nimm ein längeres mit Zahlen und Zeichen.',TOO_MANY_ATTEMPTS_TRY_LATER:'Zu viele Versuche. Warte kurz.',USER_DISABLED:'Dieses Konto ist gesperrt.',ADMIN_ONLY_OPERATION:'Neue Konten sind gerade ausgeschaltet.',OPERATION_NOT_ALLOWED:'Die Anmeldung per E-Mail ist in Firebase noch nicht eingeschaltet.',CONFIGURATION_NOT_FOUND:'Authentication ist in Firebase noch nicht eingerichtet.'};
 const why=e=>MSG[e.code]||(e.status?'Das hat nicht geklappt: '+e.message:'Keine Verbindung. Prüf dein Internet und versuch es noch mal.');
 
 /* Claude-Datenbank */
 async function connect(){mode='claude';open_('nahrung-claude');const slow=setTimeout(()=>{ready=true;net({});render()},10000);
- try{const d=await claude.use('db');if(!d)return;d.collection('app').onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(slow);s.docs.forEach(x=>take_(x.id,x.data().v));db=d;ready=true;keep();net();[...dirty].forEach(flush);if(!typing()||!$('#nav').innerHTML)render()},()=>{ready=true;net({});render()})}catch{}}
+ try{const d=await claude.use('db');if(!d)return;d.collection('app').onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(slow);s.docs.forEach(x=>take_(x.id,x.data().v));const neu=!db;db=d;ready=true;if(neu)freeze();keep();net();[...dirty].forEach(flush);if(!typing()||!$('#nav').innerHTML)render()},()=>{ready=true;net({});render()})}catch{}}
 
 /* ========== Zutaten und Rezepte ========== */
 const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
@@ -103,25 +103,30 @@ const sum=(m,t)=>m.filter(t).reduce((a,e)=>{const v=val(e);return{k:a.k+v.k,p:a.
    cooks = geplantes Vorkochen: {id:{r, n, d}}
    Eine geplante Mahlzeit nimmt zuerst fertige Portionen, sonst wird sie zu einem Kochtermin. */
 function batches(){const L=Object.entries(G('prep')).filter(([,b])=>b.n>0).map(([id,b])=>({id,...b})),old=G('stock').bolo||0;if(old>0)L.push({id:'alt',r:'bolo',n:old,l:'t',d:''});return L.sort((a,b)=>a.l===b.l?(a.d<b.d?-1:1):a.l==='k'?-1:1)}
-const good=(b,s)=>b.l==='t'||diff(b.d,s)<=shelf(b.r),lasts=b=>shelf(b.r)-diff(b.d,today());
+const good=(b,s)=>(!b.d||b.d<=s)&&(b.l==='t'||diff(b.d,s)<=shelf(b.r)),lasts=b=>shelf(b.r)-diff(b.d,today());
 // Zieht Portionen (wenn r angegeben) und Zutaten ab und merkt sich, was genau, damit man es zurücknehmen kann.
-function use_(list,f,r){const st={...G('stock')},pr=copy(G('prep')),used={};
- const eat=(id,q)=>{for(const b of batches()){if(b.r!==id||q<=0||!good(b,today()))continue;const have=b.id==='alt'?st.bolo:pr[b.id].n,h=Math.min(have,q);if(h<=0)continue;if(b.id==='alt')st.bolo=+(st.bolo-h).toFixed(2);else pr[b.id].n=+(have-h).toFixed(2);used['#'+b.id]=(used['#'+b.id]||0)+h;q-=h}return q};
+function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),used={};
+ const eat=(id,q)=>{for(const b of batches()){if(b.r!==id||q<=0||!good(b,on))continue;const have=b.id==='alt'?st.bolo:pr[b.id].n,h=Math.min(have,q);if(h<=0)continue;if(b.id==='alt')st.bolo=+(st.bolo-h).toFixed(2);else pr[b.id].n=+(have-h).toFixed(2);used['#'+b.id]=(used['#'+b.id]||0)+h;q-=h}return q};
  const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h}};
  if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
 function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;for(const k in u){if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
-function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r);setDay(s,d)}
+function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
-function cooked(r,n,fz){use_(rec(r).i,n);const pr=copy(G('prep')),id='p'+Date.now().toString(36),d=today();for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,d,l:'t'};put('prep',pr)}
+let cnt=0;
+function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id='p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
-function flow(H=11){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
- for(let j=0;j<H;j++){const s=add(today(),j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,last:s,x:1});
+function flow(H=11,start_=today()){const c=cfg(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
+ for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,last:s,x:1});
   day(s).m.forEach((e,i)=>{if(e.st!=='plan'||e.o)return;let q=e.p,o=null;for(const b of pool)if(q>0&&!e.i&&b.r===e.r&&b.left>0&&good(b,s)){const h=Math.min(b.left,q);b.left-=h;q-=h;o={k:b.l}}
    const join=(k,h)=>{k.eat+=h;k.last=s;if(diff(k.d,s)>shelf(k.r))k.fz+=h;q-=h;o={k:'j',j:k}};
    for(const k of J)if(q>0&&!e.i&&k.x&&k.r===e.r&&k.left>0&&diff(k.d,s)<=reach(k.r)){const h=Math.min(k.left,q);k.left-=h;join(k,h)}
    if(q>0){const k=c.mp>1&&!e.i&&rec(e.r).s==='m'&&J.find(k=>!k.x&&!k.i&&k.r===e.r&&k.n+q<=Math.max(4,c.mp)&&diff(k.d,s)<=reach(k.r));if(k){k.n+=q;join(k,q)}else{const k={r:e.r,i:e.i,d:s,n:q,left:0,eat:0,fz:0,last:s,at:s+'|'+i};J.push(k);join(k,q);o={k:'new',j:k}}}
    src[s+'|'+i]=o})}
  return{J,src}}
+// „Lief wie geplant“: isst alles in yes, lässt den Rest aus und kocht dabei die Töpfe, die an dem Tag dran waren.
+function confirmDay(s,yes){day(s).m.forEach((m,i)=>{if(m.st==='plan'&&!yes.has(i))state(s,i,'skip')});const rid=id=>{const c={...G('cooks')};delete c[id];put('cooks',c)};
+ for(const i of yes){const e=day(s).m[i];if(e?.st!=='plan')continue;const o=e.o?null:flow(11,s).src[s+'|'+i],k=o?.j;if(k&&k.d===s&&k.n>e.p&&(k.x||o.k==='new')){cooked(k.r,k.n,k.x&&freezes(k.r)?k.fz+k.left:k.fz,s);if(k.id)rid(k.id)}state(s,i,'eaten')}
+ for(const[id,k]of Object.entries(G('cooks')))if(k.d===s&&s<today()){cooked(k.r,k.n,freezes(k.r)?Math.max(0,k.n-2):0,s);rid(id)}}
 // Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Knapp daneben (15 %) zählt als genug.
 // L = Einkaufsliste, Q = Dinge wie Öl oder Honig, die man meistens noch hat und nur kurz prüft.
 const staple=id=>id==='whey'||id==='butter'||(tags(id).includes('g')&&ings()[id][5]===AIS[4]);

@@ -13,6 +13,7 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeit
 | `rezepte.js` | Zutaten, Rezeptkatalog und was sich einfrieren lässt |
 | `config.js` | Verbindung zu Firebase für die Anmeldung |
 | `firestore.rules` | Zugriffsregeln für die Datenbank in Firebase |
+| `erinnerung.ics` | Kalendertermin „Woche planen“, sonntags 17 Uhr |
 | `manifest.webmanifest`, `icon.png` | Name und Symbol für den Home-Bildschirm |
 
 ## 1. Online stellen
