@@ -4,6 +4,6 @@
 // NIEMALS einen Dienstkonto-Schlüssel (private key, JSON-Datei) hochladen!
 // Bleiben die Felder leer, läuft die App ohne Anmeldung und speichert nur im Browser.
 window.NAHRUNG = {
-  apiKey: '',    // beginnt mit AIza
-  projectId: ''  // z. B. nahrung-1a2b3
+  apiKey: 'AIzaSyDtL_v7fUQMvoKUmWAYeNv9d5bsilZQdTo',
+  projectId: 'nahrung-6fbdf'
 };
