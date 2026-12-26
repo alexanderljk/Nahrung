@@ -1,6 +1,6 @@
 // Zutaten: [Name, Einheit, kcal, Protein, Packung, Regal, Farbe, Form, Merkmale]
 // Nährwerte sind Schätzwerte pro 100 g/ml, bei Stück pro Stück.
-// Form (fürs Bild): b Fläche, o Punkte, c Stücke, s Streifen, l Röschen, leer = unsichtbar
+// Farbe und Form werden zurzeit nicht angezeigt.
 // Merkmale: m Fleisch, f Fisch, p Schwein, n Nüsse, d gibt es laktosefrei, g Grundzutat
 const G_='Obst & Gemüse', F_='Fleisch & Fisch', K_='Kühlregal', T_='Tiefkühl', V_='Trocken & Dosen';
 window.REGALE=[G_,F_,K_,T_,V_];

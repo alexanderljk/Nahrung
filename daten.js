@@ -1,0 +1,135 @@
+// Nahrung: Daten, Konto, Plan, Vorrat und Vorschläge
+/* ========== Helfer ========== */
+const $=q=>document.querySelector(q),copy=o=>JSON.parse(JSON.stringify(o));
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),num=v=>+String(v??'').replace(',','.')||0;
+const f0=n=>Math.round(n).toLocaleString('de-DE'),f1=n=>(+n).toLocaleString('de-DE',{maximumFractionDigits:1}),f2=n=>(+n).toLocaleString('de-DE',{maximumFractionDigits:2}),raw=n=>String(+(+n).toFixed(2)).replace('.',',');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const D=s=>{const[a,b,c]=s.split('-');return new Date(+a,b-1,+c)},add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)},today=()=>iso(new Date);
+const diff=(a,b)=>Math.round((D(b)-D(a))/864e5),DN=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const nice=s=>s===today()?'Heute':s===add(today(),1)?'Morgen':s===add(today(),-1)?'Gestern':DN[D(s).getDay()]+', '+D(s).getDate()+'.'+(D(s).getMonth()+1)+'.';
+const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(),16777619);return h>>>0};
+const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch{return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del(k){try{localStorage.removeItem(k)}catch{}}};
+
+/* ========== Speicher ==========
+   Drei Betriebsarten: 'fb' = Konto über Firebase, 'claude' = in Claude geöffnet, 'gast' = nur dieser Browser.
+   Alle Daten liegen als Schlüssel/Wert in S und werden einzeln übertragen. */
+const CF=window.NAHRUNG||{},FB=!!(CF.apiKey&&CF.projectId);
+const inClaude=!!window.claude?.use;
+let S={},mode='gast',ses=null,db=null,ready=false,store='nahrung-gast';const dirty=new Set,busy=new Set;
+const G=(k,d={})=>S[k]??d;
+const keep=()=>{ls.set(store,S);ls.set(store+'-offen',[...new Set([...dirty,...busy])])};
+function open_(name){store=name;S=ls.get(name)||{};dirty.clear();busy.clear();if(mode!=='gast')(ls.get(name+'-offen')||[]).forEach(k=>dirty.add(k))}
+function put(k,v){S[k]=copy(v);if(mode!=='gast')dirty.add(k);keep();flush(k)}
+async function flush(k){const on=mode==='fb'?ses:db;if(mode==='gast'||!on||!ready||busy.has(k)||!dirty.has(k))return;
+ busy.add(k);dirty.delete(k);const here=store;let ok=true;
+ try{if(mode==='fb')await api(daten(k),{method:'PATCH',body:{fields:{v:{stringValue:JSON.stringify(S[k])}}}});else await db.doc('app/'+k).set({v:S[k]});net()}catch(e){ok=false;if(here===store)net(e)}
+ if(here!==store)return;busy.delete(k);if(!ok){dirty.add(k);setTimeout(()=>flush(k),8000)}keep();if(ok)flush(k)}
+const net=e=>{const n=$('#net');n.hidden=!e;if(e)n.textContent=[403,404].includes(e.status)?'Dein Konto kann noch nichts speichern. Prüf in Firebase die Firestore-Datenbank und die Regeln.':'Keine Verbindung. Änderungen bleiben auf diesem Gerät und werden später übertragen.'};
+const take_=(k,v)=>{if(!dirty.has(k)&&!busy.has(k))S[k]=copy(v)};
+const typing=()=>/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'')||$('#sh').open;
+
+/* Firebase: Anmeldung (Identity Toolkit) und Datenbank (Firestore) über die offizielle REST-Schnittstelle.
+   Jeder Schlüssel aus S liegt als JSON-Text im Dokument nutzer/{Konto}/daten/{Schlüssel}. */
+const AUTH='https://identitytoolkit.googleapis.com/v1/accounts:',daten=(k='')=>'https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(CF.projectId)+'/databases/(default)/documents/nutzer/'+encodeURIComponent(ses.id)+'/daten'+(k&&'/'+encodeURIComponent(k));
+async function send(url,opt){const x=await fetch(url,opt),t=await x.text();let j=null;try{j=t?JSON.parse(t):null}catch{}
+ if(!x.ok){const m=j?.error?.message||j?.error||'Fehler '+x.status,e=new Error(m);e.status=x.status;e.code=String(m).split(/[ :]/)[0];throw e}return j}
+const account=(what,body)=>send(AUTH+what+'?key='+encodeURIComponent(CF.apiKey),{method:'POST',headers:{'Content-Type':'application/json','X-Firebase-Locale':'de'},body:JSON.stringify(body)});
+async function api(url,{method='GET',body}={}){return send(url,{method,headers:{Authorization:'Bearer '+await token(),...(body?{'Content-Type':'application/json'}:{})},body:body&&JSON.stringify(body)})}
+const setSes=j=>{ses={a:j.idToken||j.id_token,r:j.refreshToken||j.refresh_token,x:Date.now()+(+(j.expiresIn||j.expires_in)||3600)*1000,id:j.localId||j.user_id||ses?.id,mail:j.email||ses?.mail};ls.set('nahrung-sitzung',ses)};
+// Sitzung abgelaufen: abmelden, aber noch nicht übertragene Änderungen behalten.
+function expire(){ls.del('nahrung-sitzung');ses=null;ready=false;if($('#sh').open)close();lg='in';lerr='Bitte melde dich neu an.';render()}
+let renewing=null;
+async function token(){if(!ses)throw new Error('abgemeldet');if(ses.x-Date.now()>60000)return ses.a;
+ renewing??=send('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(CF.apiKey),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:ses.r})}).then(setSes,e=>{if(/^(TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN)$/.test(e.code))expire();throw e}).finally(()=>renewing=null);await renewing;return ses.a}
+async function rows(){const out=[];let page='';do{const j=await api(daten()+'?pageSize=300'+(page&&'&pageToken='+encodeURIComponent(page)));for(const d of j?.documents||[])out.push([d.name.split('/').pop(),d.fields?.v?.stringValue]);page=j?.nextPageToken||''}while(page);return out}
+async function pull(first){const here=store,L=await rows();if(here!==store)return;for(const[k,v]of L)try{if(KEYS.test(k))take_(k,JSON.parse(v))}catch{}
+ if(first&&!L.length&&!Object.keys(S).length){const g=ls.get('nahrung-gast');if(g&&Object.keys(g).length)for(const k in g){S[k]=g[k];dirty.add(k)}}
+ ready=true;keep();[...dirty].forEach(flush)}
+async function enter(){mode='fb';lerr=lok='';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
+ try{await pull(true);net()}catch(e){if(!ses)return;ready=true;net(e)}render()}
+function leave(){ls.del(store);ls.del(store+'-offen');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
+const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;render()};
+const BAD='E-Mail oder Passwort stimmt nicht.';
+const MSG={INVALID_LOGIN_CREDENTIALS:BAD,EMAIL_NOT_FOUND:BAD,INVALID_PASSWORD:BAD,INVALID_EMAIL:'Diese E-Mail-Adresse ist ungültig.',EMAIL_EXISTS:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',WEAK_PASSWORD:'Das Passwort ist zu schwach. Nimm ein längeres.',PASSWORD_DOES_NOT_MEET_REQUIREMENTS:'Das Passwort erfüllt die Vorgaben nicht. Nimm ein längeres mit Zahlen und Zeichen.',TOO_MANY_ATTEMPTS_TRY_LATER:'Zu viele Versuche. Warte kurz.',USER_DISABLED:'Dieses Konto ist gesperrt.',ADMIN_ONLY_OPERATION:'Neue Konten sind gerade ausgeschaltet.',OPERATION_NOT_ALLOWED:'Die Anmeldung per E-Mail ist in Firebase noch nicht eingeschaltet.',CONFIGURATION_NOT_FOUND:'Authentication ist in Firebase noch nicht eingerichtet.'};
+const why=e=>MSG[e.code]||(e.status?'Das hat nicht geklappt: '+e.message:'Keine Verbindung. Prüf dein Internet und versuch es noch mal.');
+
+/* Claude-Datenbank */
+async function connect(){mode='claude';open_('nahrung-claude');const slow=setTimeout(()=>{ready=true;net({});render()},10000);
+ try{const d=await claude.use('db');if(!d)return;d.collection('app').onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(slow);s.docs.forEach(x=>take_(x.id,x.data().v));db=d;ready=true;keep();net();[...dirty].forEach(flush);if(!typing()||!$('#nav').innerHTML)render()},()=>{ready=true;net({});render()})}catch{}}
+
+/* ========== Zutaten und Rezepte ========== */
+const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
+for(const id in KATALOG){const[n,s,t,i,d]=KATALOG[id];CAT[id]={n,s,t,d,i:i.split(',').map(x=>{const[a,q]=x.split(' ');return[a,+q]})}}
+const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0};
+const cfg=()=>({...DEF,...G('settings')}),ings=()=>({...ZUT,...G('ings')});
+const iname=(id,c=cfg())=>{const g=ings()[id];return g?(c.lf&&(g[8]||'').includes('d')?g[0]+' (laktosefrei)':g[0]):'Unbekannte Zutat'};
+const ALL=()=>({...CAT,...G('ideas'),...G('recipes')}),rec=id=>ALL()[id]||{n:'Gelöschtes Rezept',i:[],s:'m',d:''};
+const recs=()=>{const a=ALL(),t=G('taste'),own=G('recipes'),o={};for(const id in a)if(t[id]===1||(own[id]&&t[id]!==-1))o[id]=a[id];return o};
+function nut(list){let k=0,p=0;const I=ings();for(const[id,q]of list){if(MAKE[id]){const n=nut(MAKE[id]);k+=n.k*q;p+=n.p*q;continue}const g=I[id];if(!g)continue;const z=/^(g|ml)$/.test(g[1])?q/100:q;k+=g[2]*z;p+=g[3]*z}return{k,p}}
+const val=e=>{if(e.o)return{k:+e.k||0,p:+e.pr||0};const n=nut(rec(e.r).i);return{k:n.k*e.p,p:n.p*e.p}},title=e=>e.o?e.n:rec(e.r).n;
+const tags=id=>(ings()[id]?.[8]||''),basic=id=>tags(id).includes('g')||['milk','whey'].includes(id);
+const allowed=(r,c)=>!r.i.some(([a])=>{const t=tags(a);return(c.veg&&/[mfp]/.test(t))||(c.nofish&&t.includes('f'))||(c.nopork&&t.includes('p'))||(c.nonuts&&t.includes('n'))});
+
+/* ========== Plan ========== */
+const SL={f:'Frühstück',m:'Mittagessen',a:'Abendessen',s:'Snack'},ORD='fmas';
+const list_=s=>Object.keys(recs()).filter(id=>recs()[id].s===s).sort();
+// Jede Runde kommt jedes Gericht einmal dran, danach wird neu gemischt.
+function turn(L,s,off=0){if(!L.length)return null;const n=diff('2026-01-01',s)+off,c=Math.floor(n/L.length),sd=cfg().sd;return[...L].sort((a,b)=>hash(a+c+'x'+sd)-hash(b+c+'x'+sd))[((n%L.length)+L.length)%L.length]}
+function dinner(s){return turn(list_('m'),s)}
+function tpl(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,id)=>id&&c.sl.includes(sl)?[{s:sl,r:id,p:1,st:'plan'}]:[];
+ const F=list_('f'),oF=F.filter(x=>x!==c.fixf),f=R[c.fixf]&&(!we||!oF.length)?c.fixf:turn(R[c.fixf]?oF:F,s);
+ const y=G(mk(add(s,-1)))[add(s,-1)]?.m.find(m=>m.s==='a'&&!m.o&&m.st!=='skip');
+ const lunch=c.rest&&c.sl.includes('a')?(y?.r||dinner(add(s,-1))):turn(list_('m'),s,Math.ceil(list_('m').length/2));
+ return{m:[...e('f',f),...e('m',lunch),...e('a',y&&dinner(s)===y.r?turn(list_('m').filter(x=>x!==y.r),s)||y.r:dinner(s)),...e('s',R[c.fixs]?c.fixs:turn(list_('s'),s))]}}
+const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||tpl(s));
+const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{m:d.m}})};
+// Hält die nächsten 7 Tage fest, damit neue Rezepte nicht den Plan umwerfen, für den schon eingekauft wurde.
+function freeze(){if(Object.keys(recs()).length<5)return;const o={};for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s])(o[mk(s)]??={})[s]=tpl(s)}for(const k in o)put(k,{...G(k),...o[k]})}
+const sum=(m,t)=>m.filter(t).reduce((a,e)=>{const v=val(e);return{k:a.k+v.k,p:a.p+v.p}},{k:0,p:0}),isE=e=>e.st==='eaten',isP=e=>e.st!=='skip';
+
+/* ========== Vorrat und Einkauf ========== */
+function use_(list,f){const st={...G('stock')},used={};const go=(id,q)=>{const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h}if(MAKE[id]&&q>h)MAKE[id].forEach(([a,b])=>go(a,b*(q-h)))};list.forEach(([a,b])=>go(a,b*f));put('stock',st);return used}
+function give(u){const st={...G('stock')};for(const k in u)st[k]=+((st[k]||0)+u[k]).toFixed(3);put('stock',st)}
+function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;if(st==='eaten'&&!e.o)e.used=use_(rec(e.r).i,e.p);setDay(s,d)}
+// Was fehlt für die nächsten n Tage? Artikel im Wagen (cart) bleiben sichtbar, bis sie im Vorrat sind.
+function shop(n){const need={},st=G('stock'),I=ings(),B=G('basics');for(let j=0;j<n;j++)for(const e of day(add(today(),j)).m)if(e.st==='plan'&&!e.o)for(const[a,q]of rec(e.r).i)need[a]=(need[a]||0)+q*e.p;
+ let cook=0;for(const m in MAKE){const miss=Math.max(0,(need[m]||0)-(st[m]||0));cook+=miss;delete need[m];if(miss)MAKE[m].forEach(([a,q])=>need[a]=(need[a]||0)+q*miss)}
+ const L=[];for(const id in I){if(MAKE[id])continue;const g=I[id],min=B[id]?(g[4]>1?g[4]*.25:1):0,miss=Math.max(need[id]||0,min)-(st[id]||0);if(miss>.01){const c=Math.ceil(miss/g[4]-1e-6);L.push({id,g,c,q:c*g[4],need:need[id]||0})}else if(G('cart')[id])L.push({id,g,c:Math.round(G('cart')[id]/g[4]),q:G('cart')[id],need:0})}return{L,cook}}
+const pack=(c,g)=>g[4]===1?c+' Stück':c+' × '+f0(g[4])+' '+g[1];
+function cover(r){const st=G('stock'),have=[],miss=[];for(const[a,q]of r.i){if(basic(a))continue;const ok=(st[a]||0)>=q*.7||(MAKE[a]&&MAKE[a].every(([b,z])=>basic(b)||(st[b]||0)>=z*q*.7));(ok?have:miss).push(a)}return{have,miss,x:have.length/Math.max(1,have.length+miss.length)}}
+
+/* ========== Vorschläge: lernt aus Ja und Nein ========== */
+function taste(){const t=G('taste'),a=ALL(),w={},R=recs();const go=(id,v)=>a[id]?.i.forEach(([z])=>(MAKE[z]?MAKE[z].map(x=>x[0]):[z]).forEach(q=>{if(!basic(q))w[q]=(w[q]||0)+v}));
+ Object.keys(R).forEach(id=>go(id,1));Object.keys(t).forEach(id=>t[id]===-1&&go(id,-.6));return w}
+function deck(f){const c=cfg(),t=G('taste'),own=G('recipes'),a=ALL(),w=taste(),L=[];
+ for(const id in a){if(t[id]||own[id])continue;const r=a[id];if(!allowed(r,c))continue;const main=r.i.flatMap(([z])=>MAKE[z]?MAKE[z].map(x=>x[0]):[z]).filter(z=>!basic(z)),cv=cover(r);
+  const liked=main.filter(z=>w[z]>0),neu=main.filter(z=>!w[z]),aff=main.reduce((x,z)=>x+Math.max(-2,Math.min(2,w[z]||0)),0)/Math.max(1,main.length);
+  const x={id,r,cv,liked:liked.sort((p,q)=>w[q]-w[p]),neu,sc:aff+(hash(id)%100)/400+(r.s==='m'?.8:0)+(r.ai?5:0)};
+  if(f==='neu'){if(neu.length<2)continue;x.sc=neu.length/main.length+aff*.4+(r.s==='m'?.8:0)+(r.ai?5:0)}if(f==='da'){if(cv.x<.5)continue;x.sc=cv.x*5+aff*.3}L.push(x)}
+ return L.sort((p,q)=>q.sc-p.sc)}
+const und=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' und '+a.at(-1),short=id=>iname(id,{lf:false}).replace(/^TK-|\s*\(.*\)/g,'');
+function reason(x,f){if(f==='da')return x.cv.miss.length?'Es fehlt nur noch: '+und(x.cv.miss.map(short))+'.':'Dafür hast du alles zu Hause.';if(x.r.why)return x.r.why;
+ if(f==='neu')return'Neu für dich: '+und(x.neu.slice(0,2).map(short))+'.'+(x.liked.length?' Vertraut: '+und(x.liked.slice(0,2).map(short))+'.':'');
+ return x.liked.length?'Passt zu dir wegen '+und(x.liked.slice(0,3).map(short))+'.':'Mal was ganz anderes.'}
+
+/* Neue Ideen von Claude */
+function ask(f){const c=cfg(),t=G('taste'),a=ALL(),names=v=>Object.keys(t).filter(k=>t[k]===v&&a[k]).map(k=>a[k].n).join('; ')||'keine Angabe',st=Object.entries(G('stock')).filter(x=>x[1]>0&&ings()[x[0]]).map(([k,q])=>ings()[k][0]+' '+f0(q)+' '+ings()[k][1]).join(', ')||'nichts eingetragen';
+ const no=[c.veg&&'vegetarisch',c.nofish&&'kein Fisch',c.nopork&&'kein Schwein',c.nonuts&&'keine Nüsse',c.lf&&'laktosefreie Milchprodukte'].filter(Boolean).join(', ');
+ return`Schlag mir 5 alltagstaugliche Gerichte vor, die ich noch nicht kenne. ${f==='da'?'Nutze möglichst nur, was ich zu Hause habe.':f==='neu'?'Trau dich, mir neue Zutaten oder Küchen zu zeigen, die trotzdem zu meinem Geschmack passen.':'Triff meinen Geschmack möglichst gut.'}
+Mag ich: ${names(1)}. Mag ich nicht: ${names(-1)}. Schon vorgeschlagen, nicht wiederholen: ${Object.values(a).map(r=>r.n).join('; ')}.
+Zu Hause: ${st}. Vorgaben: ${no||'keine'}. Ziel pro Tag: ${c.kcal} kcal und ${c.prot} g Protein bei ${c.sl.length} Mahlzeiten. Fleisch, Fisch und Hack immer ganz durchgaren.
+Benutze wenn möglich genau diese Zutatennamen und Einheiten: ${Object.values(ZUT).filter(g=>g[5]).map(g=>g[0]+' ['+g[1]+']').join(', ')}.
+Antworte nur mit einem JSON-Array: [{"name":"","art":"fruehstueck|hauptgericht|snack","minuten":20,"warum":"ein kurzer Satz, warum es zu mir passt","zubereitung":"2 bis 4 Sätze","zutaten":[{"name":"","menge":100,"einheit":"g|ml|Stk","kcal":0,"protein":0}]}]. Mengen für eine Portion, kcal und protein pro 100 g/ml oder pro Stück.`}
+function learn(arr){if(!Array.isArray(arr))throw 0;const I=ings(),by={};for(const k in I)by[I[k][0].toLowerCase()]=k;const ni={...G('ings')},id2={...G('ideas')};let n=0;
+ for(const r of arr.slice(0,10)){if(!r||typeof r.name!=='string'||!Array.isArray(r.zutaten))continue;const items=[];
+  for(const z of r.zutaten.slice(0,20)){const nm=String(z?.name||'').trim().slice(0,50),q=num(z?.menge);if(!nm||!(q>0)||q>5000)continue;const u=['g','ml','Stk'].includes(z.einheit)?z.einheit:'g';let k=by[nm.toLowerCase()];
+   if(k&&I[k]&&I[k][1]!==u)k=null;if(!k){k='z'+hash(nm.toLowerCase()+u).toString(36);ni[k]=[nm,u,Math.min(900,Math.max(0,num(z.kcal))),Math.min(100,Math.max(0,num(z.protein))),u==='Stk'?1:250,AIS[4],'hsl('+hash(nm)%360+' 45% 60%)','c',''];by[nm.toLowerCase()]=k;I[k]=ni[k]}items.push([k,+q.toFixed(2)])}
+  if(items.length<2)continue;id2['i'+hash(r.name.toLowerCase()).toString(36)]={n:r.name.slice(0,60),s:{fruehstueck:'f',snack:'s'}[r.art]||'m',t:Math.min(240,Math.round(num(r.minuten)))||20,d:String(r.zubereitung||'').slice(0,1500),why:String(r.warum||'').slice(0,200),ai:1,i:items};n++}
+ if(!n)throw 0;put('ings',ni);put('ideas',id2);return n}
+
+/* ========== Gewicht ========== */
+const W=()=>Object.entries(G('weights')).sort((a,b)=>a[0]<b[0]?-1:1).map(([d,k])=>({d,k:+k}));
+const avgAt=(w,s)=>{const x=w.filter(e=>e.d<=s&&diff(e.d,s)<7);return x.length?x.reduce((a,e)=>a+e.k,0)/x.length:null};
+function pace(){const w=W();if(w.length<4)return null;const l=w.at(-1).d,x=w.filter(e=>diff(e.d,l)<=28);if(x.length<4||diff(x[0].d,l)<14)return null;const t=x.map(e=>diff(x[0].d,e.d)),mt=t.reduce((a,b)=>a+b)/t.length,mw=x.reduce((a,e)=>a+e.k,0)/x.length;let a=0,b=0;t.forEach((v,i)=>{a+=(v-mt)*(x[i].k-mw);b+=(v-mt)**2});return a/b*7}
+const calc=(kg,h,age,sex,act,ziel)=>({kcal:Math.round(((10*kg+6.25*h-5*(age||20)+({m:5,w:-161}[sex]??-78))*act+(ziel==='zu'?300:0))/50)*50,prot:Math.round(kg*(ziel==='zu'?1.8:1.6)/5)*5});
+

@@ -4,7 +4,11 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, Einkaufsliste mit Vor
 
 | Datei | Wofür |
 |---|---|
-| `index.html` | die App |
+| `index.html` | Grundgerüst der Seite |
+| `stil.css` | Aussehen, Farben und Schriften |
+| `daten.js` | Konto, Speichern, Plan, Vorrat und Vorschläge |
+| `ansichten.js` | was man sieht und antippen kann |
+| `schrift/` | die Schriften Bitter und DM Sans mit Lizenz |
 | `rezepte.js` | Zutaten und Rezeptkatalog, hier kannst du Rezepte ergänzen |
 | `config.js` | Verbindung zu Firebase für die Anmeldung |
 | `firestore.rules` | Zugriffsregeln für die Datenbank in Firebase |
@@ -32,6 +36,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 
 ## Gut zu wissen
 
+- **Nach Änderungen** an einer Datei die Nummer hinter `?v=` in `index.html` erhöhen, sonst zeigen Browser noch kurz die alte Version.
 - **Nie „Test mode“** für Firestore wählen: Damit könnte jeder alle Daten lesen und ändern.
 - **Passwort vergessen:** Den Link verschickt Firebase selbst, das neue Passwort legt man auf einer Seite von Firebase fest.
 - **Andere Nutzer:** Sobald sich andere anmelden, verarbeitest du deren Daten, auch Gewicht. Dann brauchst du mindestens eine Datenschutzerklärung und wahrscheinlich ein Impressum.
