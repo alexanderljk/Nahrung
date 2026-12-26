@@ -8,6 +8,7 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeit
 | `stil.css` | Aussehen, Farben und Schriften |
 | `daten.js` | Konto, Speichern, Plan, Vorrat und Vorschläge |
 | `text.js` | ungefähre Mengen, Packungen und Zutaten aus frei geschriebenem Text |
+| `banane.js` | der Bananenknopf |
 | `ansichten.js` | was man sieht und antippen kann |
 | `schrift/` | die Schrift DM Sans mit Lizenz |
 | `rezepte.js` | Zutaten, Rezeptkatalog und was sich einfrieren lässt |
@@ -48,5 +49,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Ohne Internet:** Nach dem ersten Öffnen startet die App auch offline. Änderungen werden hochgeladen, sobald wieder Netz da ist.
 - **Kalorienziel:** Der Plan passt Portionsgrößen und Snack an. Wer eine Größe selbst wählt, behält sie.
 - **Kreatin:** Auf Wunsch hakt man es täglich ab. Füllt oder leert sich der Speicher gerade, schlägt die App wegen möglicher Wassereinlagerung vorerst kein neues Kalorienziel vor. Der Füllstand ist geschätzt.
+- **Vorrat:** Abhaken zieht Zutaten ab. Was schnell weg oder schlecht ist, fragt die App nach ein paar Tagen vor dem Einkauf kurz ab.
+- **Auswärts essen:** Im Wochenplaner antippen. Die App merkt sich Wochentag und Mahlzeit und plant dort nichts zum Kochen ein.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
 - Nährwerte und Tagesziele sind Schätzungen und keine medizinische Beratung.
