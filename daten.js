@@ -18,14 +18,29 @@ const inClaude=!!window.claude?.use;
 let S={},mode='gast',ses=null,db=null,ready=false,store='nahrung-gast';const dirty=new Set,busy=new Set;
 const G=(k,d={})=>S[k]??d;
 const keep=()=>{ls.set(store,S);ls.set(store+'-offen',[...new Set([...dirty,...busy])])};
-function open_(name){store=name;S=ls.get(name)||{};dirty.clear();busy.clear();if(mode!=='gast')(ls.get(name+'-offen')||[]).forEach(k=>dirty.add(k))}
+// stand = {Schlüssel: {t: Zeitstempel des Servers, v: Wert}}: was zuletzt auf dem Server lag. Daran erkennt die App, ob ein anderes Gerät schneller war.
+let stand={};const merk=()=>{if(mode!=='gast')ls.set(store+'-stand',stand)};
+function open_(name){store=name;S=ls.get(name)||{};stand=mode==='gast'?{}:ls.get(name+'-stand')||{};dirty.clear();busy.clear();if(mode!=='gast')(ls.get(name+'-offen')||[]).forEach(k=>dirty.add(k))}
 function put(k,v){S[k]=copy(v);if(mode!=='gast')dirty.add(k);keep();flush(k)}
 async function flush(k){const on=mode==='fb'?ses:db;if(mode==='gast'||!on||!ready||busy.has(k)||!dirty.has(k))return;
  busy.add(k);dirty.delete(k);const here=store;let ok=true;
- try{if(mode==='fb')await api(daten(k),{method:'PATCH',body:{fields:{v:{stringValue:JSON.stringify(S[k])}}}});else await db.doc('app/'+k).set({v:S[k]});net()}catch(e){ok=false;if(here===store)net(e)}
- if(here!==store)return;busy.delete(k);if(!ok){dirty.add(k);setTimeout(()=>flush(k),8000)}keep();if(ok)flush(k)}
+ try{if(mode==='fb')await schreibe(k,here);else await db.doc('app/'+k).set({v:S[k]});net()}catch(e){ok=false;if(here===store)net(e)}
+ if(here!==store)return;busy.delete(k);if(!ok){dirty.add(k);setTimeout(()=>flush(k),8000)}keep();if(ok)flush(k);if(fremd&&!typing()){fremd=false;render()}}
+/* Schreibt nur, wenn der Server noch den Stand hat, den dieses Gerät kennt. War ein anderes Gerät schneller, lehnt Firestore ab.
+   Dann werden beide Stände zusammengeführt und es geht noch mal los. */
+let fremd=false;
+async function schreibe(k,here){for(let n=0;n<6;n++){const v=copy(S[k]),t=stand[k]?.t;dirty.delete(k);
+  try{const r=await api(daten(k)+'?currentDocument.'+(t?'updateTime='+encodeURIComponent(t):'exists=false'),{method:'PATCH',body:{fields:{v:{stringValue:JSON.stringify(v)}}}});if(here===store){stand[k]={t:r?.updateTime,v};merk()}return}
+  catch(e){if(here!==store||![400,404,409,412].includes(e.status))throw e;let d=null;try{d=await api(daten(k))}catch(f){if(f.status!==404)throw f}
+   if(here!==store)return;if(!d&&t){delete stand[k];continue}
+   // Der Server hat gar nichts Neueres und lehnt trotzdem ab: ohne Bedingung schreiben, damit nichts liegen bleibt
+   if(!d||t===d.updateTime){if(e.status===404)throw e;const r=await api(daten(k),{method:'PATCH',body:{fields:{v:{stringValue:JSON.stringify(v)}}}});if(here===store){stand[k]={t:r?.updateTime,v};merk()}return}take_(k,JSON.parse(d.fields.v.stringValue),d.updateTime);fremd=true}}
+ throw new Error('Abgleich')}
 const net=e=>{const n=$('#net');n.hidden=!e;if(e)n.textContent=[403,404].includes(e.status)?'Dein Konto kann noch nichts speichern. Prüf in Firebase die Firestore-Datenbank und die Regeln.':'Keine Verbindung. Änderungen bleiben auf diesem Gerät und werden später übertragen.'};
-const take_=(k,v)=>{if(!dirty.has(k)&&!busy.has(k))S[k]=copy(v)};
+// Firestore kürzt Nullen am Ende weg, deshalb ohne Z vergleichen
+const vorher=(a,b)=>!!a&&!!b&&a.replace('Z','')<b.replace('Z','');
+// Übernimmt einen Stand vom Server. Gibt es hier noch nicht übertragene Änderungen, wird zusammengeführt. Meldet, ob sich etwas geändert hat.
+function take_(k,v,t){const b=stand[k];if(t&&(b?.t===t||vorher(t,b?.t)))return false;const alt=S[k];S[k]=(dirty.has(k)||busy.has(k))&&alt!==undefined?copy(vereine(b?.v,alt,v,[k])):copy(v);stand[k]={t,v:copy(v)};return!gleich(alt,S[k])}
 const typing=()=>/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'')||$('#sh').open;
 
 /* Firebase: Anmeldung (Identity Toolkit) und Datenbank (Firestore) über die offizielle REST-Schnittstelle.
@@ -41,13 +56,13 @@ function expire(){ls.del('nahrung-sitzung');ses=null;ready=false;if($('#sh').ope
 let renewing=null;
 async function token(){if(!ses)throw new Error('abgemeldet');if(ses.x-Date.now()>60000)return ses.a;
  renewing??=send('https://securetoken.googleapis.com/v1/token?key='+encodeURIComponent(CF.apiKey),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:ses.r})}).then(setSes,e=>{if(/^(TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN)$/.test(e.code))expire();throw e}).finally(()=>renewing=null);await renewing;return ses.a}
-async function rows(){const out=[];let page='';do{const j=await api(daten()+'?pageSize=300'+(page&&'&pageToken='+encodeURIComponent(page)));for(const d of j?.documents||[])out.push([d.name.split('/').pop(),d.fields?.v?.stringValue]);page=j?.nextPageToken||''}while(page);return out}
-async function pull(first){const here=store,L=await rows();if(here!==store)return;for(const[k,v]of L)try{if(KEYS.test(k))take_(k,JSON.parse(v))}catch{}
+async function rows(){const out=[];let page='';do{const j=await api(daten()+'?pageSize=300'+(page&&'&pageToken='+encodeURIComponent(page)));for(const d of j?.documents||[])out.push([d.name.split('/').pop(),d.fields?.v?.stringValue,d.updateTime]);page=j?.nextPageToken||''}while(page);return out}
+async function pull(first){const here=store,L=await rows();if(here!==store)return false;let neu=false;for(const[k,v,t]of L)try{if(KEYS.test(k)&&take_(k,JSON.parse(v),t))neu=true}catch{}
  if(first&&!L.length&&!Object.keys(S).length){const g=ls.get('nahrung-gast');if(g&&Object.keys(g).length)for(const k in g){S[k]=g[k];dirty.add(k)}}
- ready=true;keep();[...dirty].forEach(flush)}
+ ready=true;keep();merk();[...dirty].forEach(flush);return neu}
 async function enter(){mode='fb';lerr=lok='';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
  try{await pull(true);net();freeze()}catch(e){if(!ses)return;ready=true;net(e)}render()}
-function leave(){ls.del(store);ls.del(store+'-offen');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
+function leave(){ls.del(store);ls.del(store+'-offen');ls.del(store+'-stand');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
 const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;freeze();render()};
 const BAD='E-Mail oder Passwort stimmt nicht.';
 const MSG={INVALID_LOGIN_CREDENTIALS:BAD,EMAIL_NOT_FOUND:BAD,INVALID_PASSWORD:BAD,INVALID_EMAIL:'Diese E-Mail-Adresse ist ungültig.',EMAIL_EXISTS:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',WEAK_PASSWORD:'Das Passwort ist zu schwach. Nimm ein längeres.',PASSWORD_DOES_NOT_MEET_REQUIREMENTS:'Das Passwort erfüllt die Vorgaben nicht. Nimm ein längeres mit Zahlen und Zeichen.',TOO_MANY_ATTEMPTS_TRY_LATER:'Zu viele Versuche. Warte kurz.',USER_DISABLED:'Dieses Konto ist gesperrt.',ADMIN_ONLY_OPERATION:'Neue Konten sind gerade ausgeschaltet.',OPERATION_NOT_ALLOWED:'Die Anmeldung per E-Mail ist in Firebase noch nicht eingeschaltet.',CONFIGURATION_NOT_FOUND:'Authentication ist in Firebase noch nicht eingerichtet.'};
@@ -55,7 +70,7 @@ const why=e=>MSG[e.code]||(e.status?'Das hat nicht geklappt: '+e.message:'Keine 
 
 /* Claude-Datenbank */
 async function connect(){mode='claude';open_('nahrung-claude');const slow=setTimeout(()=>{ready=true;net({});render()},10000);
- try{const d=await claude.use('db');if(!d)return;d.collection('app').onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(slow);s.docs.forEach(x=>take_(x.id,x.data().v));const neu=!db;db=d;ready=true;if(neu)freeze();keep();net();[...dirty].forEach(flush);if(!typing()||!$('#nav').innerHTML)render()},()=>{ready=true;net({});render()})}catch{}}
+ try{const d=await claude.use('db');if(!d)return;d.collection('app').onSnapshot(s=>{if(s.metadata?.fromCache)return;clearTimeout(slow);s.docs.forEach(x=>take_(x.id,x.data().v));const neu=!db;db=d;ready=true;if(neu)freeze();keep();merk();net();[...dirty].forEach(flush);if(!typing()||!$('#nav').innerHTML)render()},()=>{ready=true;net({});render()})}catch{}}
 
 /* ========== Zutaten und Rezepte ========== */
 const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
@@ -65,6 +80,9 @@ const cfg=()=>{const c={...DEF,...G('settings')};c.mp??=c.rest?2:1;return c},ing
 const iname=(id,c=cfg())=>{const g=ings()[id];return g?(c.lf&&(g[8]||'').includes('d')?g[0]+' (laktosefrei)':g[0]):'Unbekannte Zutat'};
 // Bausteine wie die Bolognese-Soße kann man vorkochen, aber nicht direkt einplanen.
 const PARTS={bolo:{n:'Bolognese-Soße',s:'m',t:45,i:MAKE.bolo,part:1,d:'Zwiebeln und Hack in Öl krümelig anbraten. Tomatenmark kurz mitrösten. Tomaten dazu und mindestens 30 Minuten köcheln.'}};
+// Fehlt fertige Soße, muss sie mitgekocht werden: Das dauert länger und braucht andere Zutaten.
+const ohne=(r,n=1)=>r.i.filter(([a,q])=>MAKE[a]&&batches().reduce((x,b)=>x+(b.r===a&&good(b,today())?b.n:0),0)<q*n-.05).map(x=>x[0]);
+const zeit=(r,n=1)=>ohne(r,n).reduce((t,a)=>Math.max(PARTS[a]?.t||45,t+25),r.t||15);
 const ALL=()=>({...CAT,...G('ideas'),...G('recipes')}),rec=id=>ALL()[id]||PARTS[id]||{n:'Gelöschtes Rezept',i:[],s:'m',d:''};
 const recs=()=>{const a=ALL(),t=G('taste'),own=G('recipes'),o={};for(const id in a)if(t[id]===1||(own[id]&&t[id]!==-1))o[id]=a[id];return o};
 function nut(list){let k=0,p=0;const I=ings();for(const[id,q]of list){if(MAKE[id]){const n=nut(MAKE[id]);k+=n.k*q;p+=n.p*q;continue}const g=I[id];if(!g)continue;const z=/^(g|ml)$/.test(g[1])?q/100:q;k+=g[2]*z;p+=g[3]*z}return{k,p}}
@@ -143,12 +161,14 @@ const sum=(m,t)=>m.filter(t).reduce((a,e)=>{const v=val(e);return{k:a.k+v.k,p:a.
 /* ========== Wie sicher ist der Vorrat? ==========
    frisch = {Zutat: Tag, an dem sie gekauft oder zuletzt bestätigt wurde}
    Was schnell weg oder schlecht ist, wird nach ein paar Tagen vor dem Einkauf nachgefragt. Frisches zählt nach der doppelten Zeit nicht mehr als vorhanden. */
-const HALT={milk:4,egg:6,banana:4,bread:4,wrap:7,bun:5,onion:14,garlic:20,potato:14,sweet:14,carrot:12,apple:10,lemon:14};
+const HALT={milk:4,egg:6,banana:4,bread:4,bacon:10,wrap:7,bun:5,onion:14,garlic:20,potato:14,sweet:14,carrot:12,apple:10,lemon:14};
 const tage=id=>{const a=ings()[id]?.[5];return HALT[id]||(a===AIS[0]?4:a===AIS[1]?2:a===AIS[2]?6:0)},alter=id=>diff(G('frisch')[id]||today(),today());
-const fraglich=id=>(G('stock')[id]||0)>0&&tage(id)>0&&alter(id)>=tage(id),vorbei=id=>fraglich(id)&&(ings()[id][5]===AIS[0]||ings()[id][5]===AIS[1])&&alter(id)>=2*tage(id);
+// eis = {Zutat: davon eingefroren}. Eingefrorenes altert nicht. Verbraucht wird zuerst, was frisch ist.
+const roh=id=>ings()[id]?.[5]===AIS[1],imEis=id=>Math.min(G('eis')[id]||0,G('stock')[id]||0),frischM=id=>Math.max(0,(G('stock')[id]||0)-imEis(id));
+const fraglich=id=>frischM(id)>0&&tage(id)>0&&alter(id)>=tage(id),vorbei=id=>fraglich(id)&&(ings()[id][5]===AIS[0]||ings()[id][5]===AIS[1])&&alter(id)>=2*tage(id);
 const neu_=(...L)=>put('frisch',{...G('frisch'),...Object.fromEntries(L.map(id=>[id,today()]))});
 function frischInit(){const st=G('stock'),F=G('frisch'),L=Object.keys(st).filter(id=>st[id]>0&&tage(id)&&!F[id]);if(L.length)neu_(...L)}
-const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vorbei(id))st[id]=0;return st};
+const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vorbei(id))st[id]=imEis(id);return st};
 
 /* ========== Kochen, Vorrat und Einkauf ==========
    prep  = fertige Portionen: {id:{r Rezept, n Portionen übrig, g gekocht, d gekocht am, l 'k' Kühlschrank | 't' Tiefkühler}}
@@ -157,11 +177,11 @@ const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vor
 function batches(){const L=Object.entries(G('prep')).filter(([,b])=>b.n>0).map(([id,b])=>({id,...b})),old=G('stock').bolo||0;if(old>0)L.push({id:'alt',r:'bolo',n:old,l:'t',d:''});return L.sort((a,b)=>a.l===b.l?(a.d<b.d?-1:1):a.l==='k'?-1:1)}
 const good=(b,s)=>(!b.d||b.d<=s)&&(b.l==='t'||diff(b.d,s)<=shelf(b.r)),lasts=b=>shelf(b.r)-diff(b.d,today());
 // Zieht Portionen (wenn r angegeben) und Zutaten ab und merkt sich, was genau, damit man es zurücknehmen kann.
-function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),used={};
+function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),used={},E={...G('eis')};
  const eat=(id,q)=>{for(const b of batches()){if(b.r!==id||q<=0||!good(b,on))continue;const have=b.id==='alt'?st.bolo:pr[b.id].n,h=Math.min(have,q);if(h<=0)continue;if(b.id==='alt')st.bolo=+(st.bolo-h).toFixed(2);else pr[b.id].n=+(have-h).toFixed(2);used['#'+b.id]=(used['#'+b.id]||0)+h;q-=h}return q};
- const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h}};
- if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
-function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;for(const k in u){if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
+ const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h;const z=E[id]>0?Math.min(E[id],vorbei(id)?Math.max(h,E[id]-st[id]):Math.max(0,E[id]-st[id])):0;if(z>0){used['*'+id]=(used['*'+id]||0)+z;E[id]=+(E[id]-z).toFixed(3);if(E[id]<=0)delete E[id]}}};
+ if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='*'))put('eis',E);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
+function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;const E={...G('eis')},e=Object.keys(u).filter(k=>k[0]==='*');if(e.length){e.forEach(k=>E[k.slice(1)]=(E[k.slice(1)]||0)+u[k]);put('eis',E)}for(const k in u){if(k[0]==='*')continue;if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
 function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;delete e.au;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 let cnt=0;
@@ -182,6 +202,14 @@ function confirmDay(s,yes){day(s).m.forEach((m,i)=>{if(m.st==='plan'&&!yes.has(i
 // Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Knapp daneben (15 %) zählt als genug.
 // L = Einkaufsliste, Q = kurzer Check: Frisches und schnell Verbrauchtes, bei dem der Vorrat nicht mehr sicher stimmt, und Dinge wie Öl oder Honig.
 const staple=id=>id==='whey'||id==='butter'||(tags(id).includes('g')&&ings()[id][5]===AIS[4]);
+/* Rohes Fleisch hält im Kühlschrank nur kurz. Was erst danach gekocht wird, muss in den Tiefkühler.
+   {Zutat: {q: so viel einfrieren, d: Tag, an dem es gebraucht wird}}. kauf = was gerade dazugekauft wird. */
+function einfrieren(kauf={}){const o={},F={},E={};for(const k of flow(11).J)for(const[a,q]of zerlegt(k)){if(!roh(a))continue;F[a]??=(vorbei(a)?0:frischM(a))+(kauf[a]||0);E[a]??=imEis(a);const bis=add(kauf[a]?today():G('frisch')[a]||today(),tage(a));if(k.d<=bis){const h=Math.min(F[a],q);F[a]-=h;E[a]-=Math.min(E[a],q-h)}else{const h=Math.min(E[a],q);E[a]-=h;const z=Math.min(F[a],q-h);if(z>=ings()[a][4]*.1){F[a]-=z;(o[a]??={q:0,d:k.d}).q+=z}}}
+ for(const a in o)if(F[a]>0)o[a].q+=F[a];return o}
+const zerlegt=k=>(k.i||rec(k.r).i).flatMap(([a,q])=>MAKE[a]?ohne({i:[[a,q]]},k.n).length?MAKE[a].map(([b,w])=>[b,w*q*k.n]):[]:[[a,q*k.n]]);
+// Was heute Abend für morgen zu tun ist: fertige Portionen und Zutaten auftauen, über Nacht ansetzen
+function vorabend(){const s=add(today(),1),{J,src}=flow(3),T=new Set,A=new Set;day(s).m.forEach((m,i)=>{const o=src[s+'|'+i];if(o?.k==='t')T.add(title(m));if(m.st==='plan'&&!m.o&&/^Abends /.test(rec(m.r).d||''))A.add(title(m))});
+ for(const k of J)if(k.d===s)for(const[a,q]of zerlegt(k))if(a==='salmon'||(roh(a)&&imEis(a)>0&&(vorbei(a)?0:frischM(a))<q*.9))T.add(short(a));return{T:[...T],A:[...A]}}
 function shop(n){const need={},st=sicher(),I=ings(),B=G('basics'),C=G('cart'),Y=G('buy'),end=add(today(),n),part={},why_={};for(const b of batches())if(MAKE[b.r])part[b.r]=(part[b.r]||0)+b.n;
  const want=(a,q,r)=>{need[a]=(need[a]||0)+q;(why_[a]??=new Set).add(r)};
  for(const k of flow(n+7).J){if(k.d>=end)continue;for(const[a,q]of k.i||rec(k.r).i){let z=q*k.n;if(MAKE[a]){const h=Math.min(part[a]||0,z);part[a]=(part[a]||0)-h;z-=h;if(z>0)MAKE[a].forEach(([b,w])=>want(b,w*z,k.r))}else want(a,z,k.r)}if(MAKE[k.r])part[k.r]=(part[k.r]||0)+k.n}

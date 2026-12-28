@@ -7,6 +7,7 @@ Essensplaner als Web-App: Rezepte entdecken, Woche planen, für mehrere Mahlzeit
 | `index.html` | Grundgerüst der Seite |
 | `stil.css` | Aussehen, Farben und Schriften |
 | `daten.js` | Konto, Speichern, Plan, Vorrat und Vorschläge |
+| `abgleich.js` | führt Änderungen von mehreren Geräten zusammen |
 | `text.js` | ungefähre Mengen, Packungen und Zutaten aus frei geschriebenem Text |
 | `banane.js` | der Bananenknopf |
 | `ansichten.js` | was man sieht und antippen kann |
@@ -51,6 +52,8 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Kreatin:** Auf Wunsch hakt man es täglich ab. Füllt oder leert sich der Speicher gerade, schlägt die App wegen möglicher Wassereinlagerung vorerst kein neues Kalorienziel vor. Der Füllstand ist geschätzt.
 - **Vorrat:** Abhaken zieht Zutaten ab. Was schnell weg oder schlecht ist, fragt die App nach ein paar Tagen vor dem Einkauf kurz ab.
 - **Auswärts essen:** Im Wochenplaner antippen. Die App merkt sich Wochentag und Mahlzeit und plant dort nichts zum Kochen ein.
+- **Fleisch einfrieren:** Rohes Fleisch zählt im Kühlschrank 2 Tage als frisch. Was später gebraucht wird, bekommt den Hinweis „gleich einfrieren“ und am Vorabend „auftauen“.
+- **Mehrere Geräte:** Änderungen werden Feld für Feld zusammengeführt. Haben zwei Geräte dasselbe geändert, gilt die letzte Änderung.
 - **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
 - **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.

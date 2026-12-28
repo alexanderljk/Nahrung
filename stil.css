@@ -100,6 +100,8 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 
 /* Kurzer Check und auswärts essen */
 .check h2{font-size:26px;font-weight:800;letter-spacing:-.025em;line-height:1.15}.check .txt{min-height:32px}.drei{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.card .drei button{background:var(--in);padding:10px 6px;min-height:52px;border-radius:18px}.check.neu>*{animation:rein .2s ease-out}
+.ing span small.soft{color:var(--soft)}.kalt{display:block;color:light-dark(#2f5fae,#9cc0ff);font-weight:600}
+
 /* Bewerten */
 .note{grid-template-columns:repeat(var(--c),minmax(0,1fr))}.note button,.card .note button{display:grid;justify-items:center;gap:3px;padding:9px 4px 8px;min-height:62px;font-size:14px;line-height:1.2}.note svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.note .n2 svg{color:light-dark(#d02c5b,#ff8dac)}.note .n1 svg{color:var(--green)}.note .n0 svg{color:var(--soft)}
 .note [aria-pressed=true],#sb .card .note button[aria-pressed=true]{background:light-dark(#dbf0df,#1f3a28);box-shadow:inset 0 0 0 2px var(--green)}.note .n2[aria-pressed=true],#sb .card .note .n2[aria-pressed=true]{background:light-dark(#fde3ea,#47202c);box-shadow:inset 0 0 0 2px light-dark(#d02c5b,#ff8dac)}.note [aria-pressed=true] svg{fill:currentColor;fill-opacity:.25}.note .n2[aria-pressed=true] svg{fill-opacity:1}
