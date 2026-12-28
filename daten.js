@@ -103,7 +103,8 @@ const lieb=id=>G('noten')[id]===2;
 const turn=(L,s)=>turnN(L,diff('2026-01-01',s));
 /* Haltbarkeit: im Kühlschrank höchstens 3 Tage, Fisch 2, Reis 1 (Verbraucherzentrale, BfR) */
 const allIngs=r=>r.i.flatMap(([a])=>MAKE[a]?MAKE[a].map(x=>x[0]):[a]);
-const fresh=id=>NUR_FRISCH.includes(id),freezes=id=>EINFRIERBAR.includes(id);
+// Varianten (z. B. mit Tofu statt Hähnchen) halten so lange wie das Original: wie
+const grund=id=>rec(id).wie||id,fresh=id=>NUR_FRISCH.includes(grund(id)),freezes=id=>EINFRIERBAR.includes(grund(id));
 function shelf(id){if(fresh(id))return 0;const a=allIngs(rec(id));return a.includes('rice')?1:a.some(z=>tags(z).includes('f'))?2:3}
 // Wie ähnlich sind zwei Gerichte? 1 = fast dasselbe. Fleisch, Fisch und Soße zählen am meisten, Gewürze und Beilagen aus dem Schrank gar nicht.
 let aeh={};
@@ -135,7 +136,7 @@ function gerichte(L,letzte,nr,schon){const P=list_('m').filter(id=>!fresh(id)&&r
 const schnell=(d,nicht)=>{const L=list_('m').filter(id=>!nicht.includes(id)).sort((a,b)=>zeit(rec(a))-zeit(rec(b))||hash(d+a)-hash(d+b));return L[hash(d)%Math.max(1,L.filter(id=>zeit(rec(id))<=20).length)]||L[0]||null};
 // Was schon im Plan steht, gilt. So ändert sich nach dem Einkaufen nichts mehr von selbst.
 let kplan={};
-const steht=(d,x)=>{const m=G(mk(d))[d]?.m.find(m=>m.s===x&&!m.ba&&!m.o);return m&&m.st!=='skip'&&recs()[m.r]?m.r:null};
+const steht=(d,x)=>{const m=G(mk(d))[d]?.m.find(m=>m.s===x&&!m.ba&&!m.o);return m&&m.st!=='skip'&&(recs()[m.r]||(m.u&&ALL()[m.r]))?m.r:null};
 function kochMain(s,sl){const c=cfg(),key=JSON.stringify([c.an,c.sd,c.sl,c.aus,c.koch,c.kn,c.kt,c.kan,c.kx,planV,today(),list_('m'),list_('m').filter(lieb)]);if(kplan.key!==key)kplan={key,s:[c.an,add(today(),-9)].sort()[1]<s?[c.an,add(today(),-9)].sort()[1]:s,o:{},sf:{},letzte:{},nr:0,seit:c.an};
  for(;kplan.s<=s;kplan.s=add(kplan.s,1)){const d=kplan.s;if(istKoch(d)){const L=versorgt(d),schon=kSlot()==='a'&&(steht(d,'m')||kplan.o[d+'m']),fest=L.map(x=>steht(x.d,x.x)),da=[...new Set(fest.filter(Boolean))],reicht=da.length&&(d<today()||!verteile(da,L,schon,fest).miss),G_=reicht?da:[...new Set([...da,...gerichte(L,kplan.letzte,kplan.nr,schon)])],v=verteile(G_,L,schon,fest);L.forEach((x,i)=>{if(v.o[i])kplan.o[x.d+x.x]=v.o[i]});G_.forEach(r=>kplan.letzte[r]=kplan.nr);kplan.nr++}
   for(const x of['m','a'])if(c.sl.includes(x)&&!isOut(d,x)&&!kplan.o[d+x]){kplan.o[d+x]=schnell(d,[kplan.o[d+(x==='m'?'a':'m')],kplan.o[add(d,-1)+x],kplan.o[add(d,1)+'m'],kplan.o[add(d,1)+'a']]);kplan.sf[d+x]=1}}
@@ -205,7 +206,7 @@ function planung(art='sanft',oft={}){const c=cfg(),t0=today(),MT=mitTagen(),kS=k
   else if(!late(s,x)&&!isOut(s,x)){const a=m&&!m.o?m.re||m.r:null;Z.push({s,j,x,r:a,alt:a});if(a)alt.add(a)}}}
  // Festgehaltenes kommt beim Mischen nicht noch an anderen Tagen dazu, solange genug andere Gerichte da sind
  if(art==='mix'){const f=new Set(Z.filter(z=>z.fest).map(z=>z.r)),N=L.filter(r=>!f.has(r));if(N.length>1)L.splice(0,L.length,...N)}
- const kD=Array.from({length:7},(_,j)=>MT&&istKoch(add(t0,j))&&!(j===0&&late(t0,kS))),F=batches().filter(b=>!rec(b.r).part).map(b=>({r:b.r,n:b.n,k:b.l==='k',bis:b.l==='k'?lasts(b):99})),erst=kD.indexOf(true)<0?9:kD.indexOf(true),st0=sicher(),frisch_=Object.keys(st0).filter(a=>ings()[a]&&st0[a]>=ings()[a][4]*.2&&tage(a)&&(G('frisch')[a]||t0)&&frischM(a)>0);
+ const kD=Array.from({length:7},(_,j)=>MT&&istKoch(add(t0,j))&&!(j===0&&late(t0,kS))),F=batches().filter(b=>!rec(b.r).part).map(b=>({r:b.r,n:b.n,k:b.l==='k',bis:b.l==='k'?lasts(b):99})),erst=kD.indexOf(true)<0?9:kD.indexOf(true),st0=sicher(),off_=offenL().filter(x=>x.n>=0&&!['milk','skyr','avocado'].includes(x.id)),frisch_=Object.keys(st0).filter(a=>ings()[a]&&st0[a]>=ings()[a][4]*.2&&tage(a)&&(G('frisch')[a]||t0)&&frischM(a)>0);
  function punkte(P){let k=0;const T=[],pool=F.map(b=>b.n),n={},tag={};
   for(let i=0;i<Z.length;i++){const z=Z[i],r=P[i];if(!r){k+=30;continue}const e=info(r);
    if(tag[z.j])k+=tag[z.j]===r?100:aehnl(tag[z.j],r)*6;tag[z.j]=r;n[r]=(n[r]||0)+1;if(z.weg)continue;
@@ -219,7 +220,8 @@ function planung(art='sanft',oft={}){const c=cfg(),t0=today(),MT=mitTagen(),kS=k
   const N=Object.keys(n);for(const r of N){const e=info(r);if(n[r]>2)k+=(n[r]-2)*(MT?.9:1.4)+Math.max(0,n[r]-3)*1.6;if(T.filter(t=>t.r===r).length>1)k+=4;if(lang_[r])k+=lang_[r]<4?1.4:.6;k+=e.z-(e.l?1.2:0)+(oft[r]||0)*.7+(art==='mix'&&alt.has(r)?.9:0)}
   for(let a=0;a<N.length;a++)for(let b=a+1;b<N.length;b++)k+=aehnl(N[a],N[b])*(6/Math.max(4,N.length));
   const st={},kauf=new Set;for(const t of T.sort((a,b)=>a.j-b.j))for(const[a,q]of info(t.r).i){const x=st[a]??st0[a]??0,w=q*t.c;st[a]=Math.max(0,x-w);if(x<w*.85)kauf.add(a)}
-  k+=kauf.size*.3;for(const a of frisch_){const x=st0[a],u=(st[a]??x)/x;k+=u*(roh(a)?5:1.5)}return k}
+  k+=kauf.size*.3;for(const a of frisch_){const x=st0[a],u=(st[a]??x)/x;k+=u*(roh(a)?5:1.5)}
+  for(const x of off_)if(!T.some(t=>t.j<=x.n&&info(t.r).i.some(([a])=>a===x.id)))k+=2.2;return k}
  return{Z,L,P:Z.map(z=>z.r),punkte,info,alt}}
 // Ausprobieren und verbessern: kleine Änderungen, anfangs auch mal schlechtere, damit man nicht in der ersten brauchbaren Woche hängen bleibt
 function beste(pl,art){const{Z,L,punkte}=pl,frei=Z.map((z,i)=>z.fest?-1:i).filter(i=>i>=0),W=a=>a[Math.floor(Math.random()*a.length)];let B=null,bk=1e9;if(!frei.length||!L.length)return pl.P;
@@ -253,7 +255,15 @@ const roh=id=>ings()[id]?.[5]===AIS[1],imEis=id=>Math.min(G('eis')[id]||0,G('sto
 const fraglich=id=>frischM(id)>0&&tage(id)>0&&alter(id)>=tage(id),vorbei=id=>fraglich(id)&&(ings()[id][5]===AIS[0]||ings()[id][5]===AIS[1])&&alter(id)>=2*tage(id);
 const neu_=(...L)=>put('frisch',{...G('frisch'),...Object.fromEntries(L.map(id=>[id,today()]))});
 function frischInit(){const st=G('stock'),F=G('frisch'),L=Object.keys(st).filter(id=>st[id]>0&&tage(id)&&!F[id]);if(L.length)neu_(...L)}
-const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vorbei(id))st[id]=imEis(id);return st};
+/* ---------- Angebrochenes ----------
+   offen = {Zutat: Tag, an dem die Packung geöffnet wurde}. OFFEN sagt, wie viele Tage sie danach im Kühlschrank gut ist. Dosen dafür umfüllen. */
+const OFFEN={cream:4,coco:3,tom:3,corn:3,beans:3,chickpea:3,tuna:2,pesto:7,milk:4,skyr:5,quark:4,cottage:4,feta:5,mozz:2,bacon:3,tofu:3,gnocchi:3,wrap:5,cucumber:4,avocado:1};
+// Wie viel ist in der angebrochenen Packung? Ganze Packungen zählen nicht.
+function rest(id,st=G('stock')){const p=ings()[id]?.[4],q=Math.max(0,(st[id]||0)-imEis(id));if(!OFFEN[id]||!p||!q)return 0;const r=q%p;return r<p*.1||p-r<p*.04?0:+r.toFixed(2)}
+const offenL=()=>Object.keys(G('offen')).filter(id=>rest(id)).map(id=>{const seit=G('offen')[id],bis=add(seit,OFFEN[id]);return{id,q:rest(id),seit,bis,n:diff(today(),bis)}}).filter(x=>x.n>-15).sort((a,b)=>a.n-b.n);
+// Wurde beim Verbrauchen eine neue Packung angefangen? vor und nach = Vorrat davor und danach
+const angefangen=(id,vor,nach)=>{const p=ings()[id]?.[4];return!!OFFEN[id]&&!!p&&nach<vor&&(!rest(id,{[id]:vor})||Math.floor(vor/p+.001)>Math.floor(nach/p+.001))};
+const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vorbei(id))st[id]=imEis(id);for(const x of offenL())if(x.n<-1&&st[x.id]>0&&!vorbei(x.id))st[x.id]=Math.max(0,st[x.id]-x.q);return st};
 
 /* ========== Kochen, Vorrat und Einkauf ==========
    prep  = fertige Portionen: {id:{r Rezept, n Portionen übrig, g gekocht, d gekocht am, l 'k' Kühlschrank | 't' Tiefkühler}}
@@ -262,15 +272,15 @@ const sicher=()=>{const st={...G('stock')};for(const id in st)if(ings()[id]&&vor
 function batches(){const L=Object.entries(G('prep')).filter(([,b])=>b.n>0).map(([id,b])=>({id,...b})),old=G('stock').bolo||0;if(old>0)L.push({id:'alt',r:'bolo',n:old,l:'t',d:''});return L.sort((a,b)=>a.l===b.l?(a.d<b.d?-1:1):a.l==='k'?-1:1)}
 const good=(b,s)=>(!b.d||b.d<=s)&&(b.l==='t'||diff(b.d,s)<=shelf(b.r)),lasts=b=>shelf(b.r)-diff(b.d,today());
 // Zieht Portionen (wenn r angegeben) und Zutaten ab und merkt sich, was genau, damit man es zurücknehmen kann.
-function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),used={},E={...G('eis')};
+function use_(list,f,r,on=today()){const st={...G('stock')},pr=copy(G('prep')),used={},auf={},E={...G('eis')};
  const eat=(id,q)=>{for(const b of batches()){if(b.r!==id||q<=0||!good(b,on))continue;const have=b.id==='alt'?st.bolo:pr[b.id].n,h=Math.min(have,q);if(h<=0)continue;if(b.id==='alt')st.bolo=+(st.bolo-h).toFixed(2);else pr[b.id].n=+(have-h).toFixed(2);used['#'+b.id]=(used['#'+b.id]||0)+h;q-=h}return q};
- const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){st[id]=+(st[id]-h).toFixed(3);used[id]=(used[id]||0)+h;const z=E[id]>0?Math.min(E[id],vorbei(id)?Math.max(h,E[id]-st[id]):Math.max(0,E[id]-st[id])):0;if(z>0){used['*'+id]=(used['*'+id]||0)+z;E[id]=+(E[id]-z).toFixed(3);if(E[id]<=0)delete E[id]}}};
- if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(used).some(k=>k[0]==='*'))put('eis',E);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
+ const go=(id,q)=>{if(MAKE[id]){q=eat(id,q);if(q>0)MAKE[id].forEach(([a,b])=>go(a,b*q));return}const h=Math.min(st[id]||0,q);if(h>0){const vor=st[id];st[id]=+(st[id]-h).toFixed(3);if(angefangen(id,vor,st[id]))auf[id]=on;used[id]=(used[id]||0)+h;const z=E[id]>0?Math.min(E[id],vorbei(id)?Math.max(h,E[id]-st[id]):Math.max(0,E[id]-st[id])):0;if(z>0){used['*'+id]=(used['*'+id]||0)+z;E[id]=+(E[id]-z).toFixed(3);if(E[id]<=0)delete E[id]}}};
+ if(r)f=eat(r,f);if(f>0)list.forEach(([a,b])=>go(a,b*f));put('stock',st);if(Object.keys(auf).length)put('offen',{...G('offen'),...auf});if(Object.keys(used).some(k=>k[0]==='*'))put('eis',E);if(Object.keys(used).some(k=>k[0]==='#'))put('prep',pr);return used}
 function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;const E={...G('eis')},e=Object.keys(u).filter(k=>k[0]==='*');if(e.length){e.forEach(k=>E[k.slice(1)]=(E[k.slice(1)]||0)+u[k]);put('eis',E)}for(const k in u){if(k[0]==='*')continue;if(k==='#alt'||k[0]!=='#'){const z=k==='#alt'?'bolo':k;st[z]=+((st[z]||0)+u[k]).toFixed(3)}else if(pr[k.slice(1)]){pr[k.slice(1)].n+=u[k];p=1}}put('stock',st);if(p)put('prep',pr)}
 function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;delete e.au;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 let cnt=0;
-function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id=d<today()?'p'+d.replace(/-/g,'')+r+(G('prep')['p'+d.replace(/-/g,'')+r+'k']||G('prep')['p'+d.replace(/-/g,'')+r+'t']?(cnt++).toString(36):''):'p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>14)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,g:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,g:fz,d,l:'t'};put('prep',pr)}
+function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id=d<today()?'p'+d.replace(/-/g,'')+r+(G('prep')['p'+d.replace(/-/g,'')+r+'k']||G('prep')['p'+d.replace(/-/g,'')+r+'t']?(cnt++).toString(36):''):'p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>400)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,g:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,g:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
 function flow(H=11,start_=today(),all=false){const c=cfg(),MT=mitTagen(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
  for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,c:0,ci:0,last:s,x:1});
@@ -295,7 +305,7 @@ let online=false;
 const offene=()=>[7,6,5,4,3,2,1].map(j=>add(today(),-j)).filter(s=>s>(G('review').bis||'')&&G(mk(s))[s]?.m.some(m=>m.st==='plan'));
 const angenommen=(s,m)=>cfg().auto&&s===today()&&m.st==='plan'&&late(s,m.s),zaehlt=s=>m=>isE(m)||angenommen(s,m);
 function neuerTag(){if(!cfg().auto||(mode==='fb'&&!online))return false;const A=offene(),O=A.filter(s=>diff(s,today())<=4);if(!A.length)return false;
- if(O.length){const K=[...new Set([...O.map(mk),...[0,8].map(j=>mk(add(today(),j))),'stock','prep','cooks','eis'])],bild=()=>Object.fromEntries(K.map(k=>[k,copy(S[k]??{})])),vor=bild();for(const s of O)confirmDay(s,new Set(day(s).m.map((m,i)=>i)));tidy();put('auto',{am:today(),tage:O,vor,nach:bild()})}
+ if(O.length){const K=[...new Set([...O.map(mk),...[0,8].map(j=>mk(add(today(),j))),'stock','prep','cooks','eis','offen'])],bild=()=>Object.fromEntries(K.map(k=>[k,copy(S[k]??{})])),vor=bild();for(const s of O)confirmDay(s,new Set(day(s).m.map((m,i)=>i)));tidy();put('auto',{am:today(),tage:O,vor,nach:bild()})}
  put('review',{...G('review'),bis:add(today(),-1)});return true}
 // Nimmt die automatische Eintragung zurück und trägt ein, was wirklich war. Was seitdem dazukam, bleibt.
 function korrigiere(P){const A=G('auto'),key=L=>{const n={};return L.map(m=>{const k=m.s+(m.ba?'b':'');return k+(n[k]=(n[k]||0)+1)})};for(const k in A.vor)put(k,vereine(A.nach[k],A.vor[k],S[k]??{},[k]));

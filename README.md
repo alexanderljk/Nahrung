@@ -58,6 +58,10 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Kochtage:** Flexibel (nur wie oft pro Woche, Termine lassen sich verschieben), feste Wochentage oder wie es kommt. Einkaufstage passend zum Kochen, fest oder nach Bedarf.
 - **Woche planen:** Die App vergleicht viele mögliche Wochen und nimmt eine gute: wenig Kochtage, kurze Einkaufsliste, Vorhandenes zuerst, keine ähnlichen Gerichte am selben Tag. Einzelne Gerichte lassen sich festhalten, der Rest wird neu gemischt.
 - **Noch Hunger?** Nach dem Abendessen zeigt „Heute“, was fertig ist oder schnell geht. Bis 4 Uhr zählt es noch für den Vortag.
+- **Kochmodus:** Ein Schritt nach dem anderen in großer Schrift, mit den Mengen für den ganzen Topf und Timern. Bei mehreren Töpfen berechnet die App die Reihenfolge. Der Bildschirm bleibt an, und nach einem Absturz geht es am selben Schritt weiter. Die Einzelschritte stehen in `schritte.js`, eigene Rezepte werden aus ihrem Text zerlegt.
+- **Angebrochenes:** Die App merkt sich, wann eine Packung angefangen wurde, und schlägt rechtzeitig ein Gericht dafür vor.
+- **Gab es nicht:** Im Einkauf auf die drei Punkte tippen und Ersatz, ein anderes Gericht oder Weglassen wählen.
+- **Monatsrückblick:** Unter „Verlauf“, in den ersten Tagen des Monats auch auf „Heute“.
 - **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
 - **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
