@@ -230,7 +230,7 @@ function beste(pl,art){const{Z,L,punkte}=pl,frei=Z.map((z,i)=>z.fest?-1:i).filte
  return B}
 // Was passt statt b? Beste zuerst, und lieber etwas wirklich anderes.
 function andere(b){const pl=planung('sanft'),i=b.at.map(x=>pl.Z.findIndex(z=>z.s===x.s&&z.x===x.m.s)).filter(i=>i>=0);for(const x of pl.L)pl.info(x).z=0;
- return pl.L.filter(x=>x!==b.r&&!b.at.some(a=>day(a.s).m.some((m,k)=>k!==a.i&&m.r===x&&/[ma]/.test(m.s)&&m.st!=='skip'))).map(x=>{const P=[...pl.P];i.forEach(k=>P[k]=x);return{r:x,k:pl.punkte(P)+aehnl(x,b.r)*6}}).sort((a,c)=>a.k-c.k||(a.r<c.r?-1:1)).map(x=>x.r)}
+ return pl.L.filter(x=>x!==b.r&&!b.at.some(a=>day(a.s).m.some((m,k)=>k!==a.i&&m.r===x&&/[ma]/.test(m.s)&&m.st!=='skip'))).map(x=>{const P=[...pl.P];i.forEach(k=>P[k]=x);return{r:x,k:pl.punkte(P)+aehnl(x,b.r)*6+(pl.P.includes(x)?4:0)}}).sort((a,c)=>a.k-c.k||(a.r<c.r?-1:1)).map(x=>x.r)}
 // Schreibt die Woche neu. Frühstück und Snacks kommen aus der Reihenfolge, Hauptmahlzeiten aus der Suche.
 function regen(art='sanft',oft){const pl=planung(art,oft),B=beste(pl,art);for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),X=pl.Z.map((z,i)=>({...z,neu:B[i]})).filter(z=>z.s===s),da=x=>X.some(z=>z.s===s&&z.x===x&&!z.fest);
   const bleibt=o.m.filter(m=>m.ba||(m.st!=='plan'&&!m.au)||(m.o&&!m.w)||(m.o&&isOut(s,m.s))||festU(m,art)||(/[ma]/.test(m.s)?!da(m.s)&&!isOut(s,m.s)&&cfg().sl.includes(m.s)&&!m.o:!j)),leer=x=>!bleibt.some(m=>m.s===x&&!m.ba);
