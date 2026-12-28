@@ -185,7 +185,7 @@ function platz(b,src){const C=[];for(let j=0;j<=lasts(b);j++){const s=add(today(
 // „Nicht mehr“: raus aus den Rezepten und aus dem Plan. Was schon gekocht ist, bleibt eingeplant.
 function raus(id){put('taste',{...G('taste'),[id]:-1});const n={...G('noten')};delete n[id];put('noten',n);const{src}=flow(14);for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const d=day(s);let x=0;d.m.forEach((m,i)=>{if(m.re===id)delete m.re;if(m.r!==id||m.o||m.st!=='plan'||['k','t'].includes(src[s+'|'+i]?.k))return;const h=/[ma]/.test(m.s),neu=[h?main(s,m.s):turn(list_(m.s),s),...list_(h?'m':m.s)].find(r=>r&&!d.m.some((q,k)=>k!==i&&q.r===r));if(neu){d.m[i]={s:m.s,r:neu,p:1,st:'plan'};x=1}});if(x)setDay(s,d)}tidy()}
 /* ---------- Standardwochen ----------  wochen = {id: {n: Name, t: {Wochentag: [Mahlzeiten]}}} */
-function wocheMerken(name){const t={};for(let j=0;j<7;j++){const s=add(today(),j);t[D(s).getDay()]=day(s).m.filter(m=>m.st!=='skip'&&!m.ba&&!m.i).map(m=>m.o?{s:m.s,o:1,w:m.w,n:m.n,k:m.k,pr:m.pr}:{s:m.s,r:m.r})}const id='w'+Date.now().toString(36)+cnt++;put('wochen',{...G('wochen'),[id]:{n:name,t}});return id}
+function wocheMerken(name){const t={};for(let j=0;j<7;j++){const s=add(today(),j);t[D(s).getDay()]=day(s).m.filter(m=>m.st!=='skip'&&!m.ba&&!m.i&&!m.nz).map(m=>m.o?{s:m.s,o:1,w:m.w,n:m.n,k:m.k,pr:m.pr}:{s:m.s,r:m.r})}const id='w'+Date.now().toString(36)+cnt++;put('wochen',{...G('wochen'),[id]:{n:name,t}});return id}
 function wocheNehmen(id){const w=G('wochen')[id];freeze();for(let j=0;j<7;j++){const s=add(today(),j),d=day(s);for(const x of w.t[D(s).getDay()]||[]){if(late(s,x.s)||!cfg().sl.includes(x.s)||(!x.o&&!recs()[x.r]))continue;const i=d.m.findIndex(m=>m.s===x.s&&!m.ba);if(i>=0&&d.m[i].st==='eaten')continue;const n={...x,p:1,st:'plan',u:2};i<0?d.m.push(n):d.m[i]=n}d.m.forEach((m,i)=>{if(m.st==='plan'&&twin(d,i)>=0)m.d2=1});setDay(s,d)}tidy()}
 const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||(s<today()?{m:[]}:tpl(s)));
 const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{...(d.ab&&{ab:d.ab}),m:d.m}})};
@@ -298,7 +298,9 @@ function neuerTag(){if(!cfg().auto||(mode==='fb'&&!online))return false;const A=
  if(O.length){const K=[...new Set([...O.map(mk),...[0,8].map(j=>mk(add(today(),j))),'stock','prep','cooks','eis'])],bild=()=>Object.fromEntries(K.map(k=>[k,copy(S[k]??{})])),vor=bild();for(const s of O)confirmDay(s,new Set(day(s).m.map((m,i)=>i)));tidy();put('auto',{am:today(),tage:O,vor,nach:bild()})}
  put('review',{...G('review'),bis:add(today(),-1)});return true}
 // Nimmt die automatische Eintragung zurück und trägt ein, was wirklich war. Was seitdem dazukam, bleibt.
-function korrigiere(P){const A=G('auto');for(const k in A.vor)put(k,vereine(A.nach[k],A.vor[k],S[k]??{},[k]));for(const[s,yes,nicht]of P)confirmDay(s,yes,nicht);tidy();put('auto',{am:A.am,tage:A.tage,ok:1})}
+function korrigiere(P){const A=G('auto'),key=L=>{const n={};return L.map(m=>{const k=m.s+(m.ba?'b':'');return k+(n[k]=(n[k]||0)+1)})};for(const k in A.vor)put(k,vereine(A.nach[k],A.vor[k],S[k]??{},[k]));
+ // Kam inzwischen eine Mahlzeit dazu, haben sich die Plätze verschoben: über Tageszeit und Nummer wiederfinden
+ for(const[s,yes,nicht]of P){const a=key(A.vor[mk(s)]?.[s]?.m||[]),j=key(day(s).m);confirmDay(s,new Set([...yes].map(i=>j.indexOf(a[i])).filter(i=>i>=0)),nicht)}tidy();put('auto',{am:A.am,tage:A.tage,ok:1})}
 // Was fehlt für alles, was in den nächsten n Tagen gekocht wird? Knapp daneben (15 %) zählt als genug.
 // L = Einkaufsliste, Q = kurzer Check: Frisches und schnell Verbrauchtes, bei dem der Vorrat nicht mehr sicher stimmt, und Dinge wie Öl oder Honig.
 const staple=id=>id==='whey'||id==='butter'||(tags(id).includes('g')&&ings()[id][5]===AIS[4]);

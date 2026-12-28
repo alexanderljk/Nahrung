@@ -57,6 +57,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Heute** zeigt nur, was gerade dran ist, der Rest liegt unter „Mehr“. Geplantes wird am nächsten Tag automatisch als gegessen eingetragen und lässt sich dort korrigieren. Abschaltbar im Profil.
 - **Kochtage:** Flexibel (nur wie oft pro Woche, Termine lassen sich verschieben), feste Wochentage oder wie es kommt. Einkaufstage passend zum Kochen, fest oder nach Bedarf.
 - **Woche planen:** Die App vergleicht viele mögliche Wochen und nimmt eine gute: wenig Kochtage, kurze Einkaufsliste, Vorhandenes zuerst, keine ähnlichen Gerichte am selben Tag. Einzelne Gerichte lassen sich festhalten, der Rest wird neu gemischt.
+- **Noch Hunger?** Nach dem Abendessen zeigt „Heute“, was fertig ist oder schnell geht. Bis 4 Uhr zählt es noch für den Vortag.
 - **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
 - **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
