@@ -54,6 +54,8 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Auswärts essen:** Im Wochenplaner antippen. Die App merkt sich Wochentag und Mahlzeit und plant dort nichts zum Kochen ein.
 - **Fleisch einfrieren:** Rohes Fleisch zählt im Kühlschrank 2 Tage als frisch. Was später gebraucht wird, bekommt den Hinweis „gleich einfrieren“ und am Vorabend „auftauen“.
 - **Mehrere Geräte:** Änderungen werden Feld für Feld zusammengeführt. Haben zwei Geräte dasselbe geändert, gilt die letzte Änderung.
+- **Heute** zeigt nur, was gerade dran ist, der Rest liegt unter „Mehr“. Geplantes wird am nächsten Tag automatisch als gegessen eingetragen und lässt sich dort korrigieren. Abschaltbar im Profil.
+- **Kochtage:** Flexibel (nur wie oft pro Woche, Termine lassen sich verschieben), feste Wochentage oder wie es kommt. Einkaufstage passend zum Kochen, fest oder nach Bedarf.
 - **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
 - **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
 - **Ungefähr reicht:** Kalorien und Protein werden gerundet, Vorrat und Einkauf rechnen in Packungen.
