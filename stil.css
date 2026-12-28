@@ -51,6 +51,9 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 .mehrk{display:flex;align-items:center;justify-content:center;gap:8px;background:none;color:var(--soft);font-weight:650;min-height:46px}.mehrk svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .autoz{padding:0 4px;min-height:40px}.autoz p{font-size:15px;color:var(--soft)}
 #sb .opts.gross{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;overflow:visible;margin:0;padding:0}#sb .opts.gross .opt{background:var(--card);width:auto;min-width:0}
+/* Woche mischen */
+.mixk{display:grid;gap:8px}.mixk button{background:var(--card)}.mixk button.g{justify-content:center;gap:10px}.mixk p{padding:0 4px}.mixk.neu p{animation:auf .5s}@keyframes auf{from{opacity:0}}#sb .row>.bare.g{text-align:left;font-weight:400;min-height:44px;line-height:1.3;border-radius:8px}#sb .row>.ic+.ic{margin-left:-5px}#sb .card .fest[aria-pressed=true]{background:var(--green);color:var(--on)}#sb .row>.ic:disabled{opacity:.35}
+.dazu{display:grid;gap:6px;padding-block:14px}.dazu p{font-size:15px;color:var(--soft)}.dazu b{color:var(--ink);font-weight:650;margin-right:4px}.passt{position:sticky;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:1;box-shadow:0 6px 24px light-dark(#12181540,#0009)}
 /* Kochen und Einkaufen */
 .wahl{padding-block:4px}.wahl .row+.row{border-top:1px solid var(--line);border-radius:0}.knopf{flex:none;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--line)}.wahl [aria-pressed=true] .knopf{box-shadow:inset 0 0 0 7.5px var(--green)}
 .wtg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.wtg button{padding:0;min-height:48px;border-radius:16px;background:var(--card)}.wtg button[aria-pressed=true]{background:var(--green);color:var(--on)}

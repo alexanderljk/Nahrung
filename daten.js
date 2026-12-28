@@ -21,7 +21,8 @@ const keep=()=>{ls.set(store,S);ls.set(store+'-offen',[...new Set([...dirty,...b
 // stand = {Schlüssel: {t: Zeitstempel des Servers, v: Wert}}: was zuletzt auf dem Server lag. Daran erkennt die App, ob ein anderes Gerät schneller war.
 let stand={};const merk=()=>{if(mode!=='gast')ls.set(store+'-stand',stand)};
 function open_(name){store=name;S=ls.get(name)||{};stand=mode==='gast'?{}:ls.get(name+'-stand')||{};dirty.clear();busy.clear();if(mode!=='gast')(ls.get(name+'-offen')||[]).forEach(k=>dirty.add(k))}
-function put(k,v){S[k]=copy(v);if(mode!=='gast')dirty.add(k);keep();flush(k)}
+let planV=0;
+function put(k,v){S[k]=copy(v);if(k.startsWith('days-'))planV++;if(mode!=='gast')dirty.add(k);keep();flush(k)}
 async function flush(k){const on=mode==='fb'?ses:db;if(mode==='gast'||!on||!ready||busy.has(k)||!dirty.has(k))return;
  busy.add(k);dirty.delete(k);const here=store;let ok=true;
  try{if(mode==='fb')await schreibe(k,here);else await db.doc('app/'+k).set({v:S[k]});net()}catch(e){ok=false;if(here===store)net(e)}
@@ -104,12 +105,14 @@ const turn=(L,s)=>turnN(L,diff('2026-01-01',s));
 const allIngs=r=>r.i.flatMap(([a])=>MAKE[a]?MAKE[a].map(x=>x[0]):[a]);
 const fresh=id=>NUR_FRISCH.includes(id),freezes=id=>EINFRIERBAR.includes(id);
 function shelf(id){if(fresh(id))return 0;const a=allIngs(rec(id));return a.includes('rice')?1:a.some(z=>tags(z).includes('f'))?2:3}
+// Wie ähnlich sind zwei Gerichte? 1 = fast dasselbe. Fleisch, Fisch und Soße zählen am meisten, Gewürze und Beilagen aus dem Schrank gar nicht.
+let aeh={};
+function kern(id){const r=rec(id);return new Map(allIngs(r).filter(a=>!basic(a)).map(a=>[a,roh(a)||/[mf]/.test(tags(a))?2.5:tags(a).includes('g')?0:1]))}
+function aehnl(a,b){if(a===b)return 1;const k=a<b?a+'|'+b:b+'|'+a;if(aeh.v!==S.recipes||aeh.w!==S.ideas)aeh={v:S.recipes,w:S.ideas};if(k in aeh)return aeh[k];const A=kern(a),B=kern(b),w=M=>[...M.values()].reduce((x,y)=>x+y,0),g=[...A].reduce((x,[i,q])=>x+(B.has(i)?q:0),0),soss=rec(a).i.some(([z])=>MAKE[z]&&rec(b).i.some(([y])=>y===z));return aeh[k]=soss?1:g/Math.max(1,Math.min(w(A),w(B)))}
 const reach=id=>freezes(id)?7:shelf(id);
 // Wie viele Mahlzeiten ein Topf im Plan wirklich hergibt: höchstens eine pro Tag, also zählt, wie lange genug Gerichte halten.
 const twoMains=()=>cfg().sl.includes('m')&&cfg().sl.includes('a');
 function potSize(){const c=cfg(),L=list_('m'),two=twoMains();for(let n=c.mp;n>1;n--){const need=two&&n===2?1:n-1,P=L.filter(id=>reach(id)>=need);if(P.length>=(two&&n>2?3:2))return{n,P}}return{n:1,P:L}}
-/* Verteilt die Töpfe auf die Mahlzeiten zu Hause: Jede nimmt aus dem ältesten offenen Topf, den es an dem Tag noch nicht gab. Sonst wird ein neuer angesetzt.
-   So gibt es kein Gericht zweimal am Tag, und ab 3 Mahlzeiten pro Topf wechseln sich zwei Gerichte ab. */
 let topf={};
 /* ---------- Kochtage ----------
    koch: 'flex' = so oft pro Woche (kn), gerechnet ab kan. Verschiebt man einen Termin, rücken alle folgenden mit.
@@ -125,31 +128,38 @@ function versorgt(d0){const c=cfg(),k=kSlot(),L=[];for(let j=0;j<9;j++){const d=
 // Verteilt die Gerichte G auf die Mahlzeiten L: keins zweimal am Tag, keins länger als es hält
 function verteile(G_,L,schon,fest=[]){const n={},o=[],tag=schon&&L[0]?{[L[0].d]:[schon]}:{};let miss=0,eis=0;fest.forEach((r,i)=>{if(r){n[r]=(n[r]||0)+1;(tag[L[i].d]??=[]).push(r)}});for(const[i,x]of L.entries()){if(fest[i]){o.push(fest[i]);continue}const g=G_.filter(r=>reach(r)>=x.j&&!(tag[x.d]||[]).includes(r)&&(n[r]||0)<5).sort((a,b)=>(n[a]||0)-(n[b]||0)||reach(a)-reach(b))[0];if(!g){miss++;o.push(null);continue}n[g]=(n[g]||0)+1;(tag[x.d]??=[]).push(g);if(x.j>shelf(g))eis++;o.push(g)}return{o,miss,eis}}
 // Wählt für einen Kochtag ein bis drei Gerichte: möglichst alles versorgt, lange nicht dran gewesen, und zuerst, was schon eingekauft ist
-function gerichte(L,letzte,nr,erste,schon){const P=list_('m').filter(id=>!fresh(id)&&reach(id)>0),alt=id=>(letzte[id]??-9)-(lieb(id)?1.5:0),R_=P.map((_,i)=>turnN(P,i+nr*2)),C=[...new Set([...R_,...P])].sort((a,b)=>alt(a)-alt(b)).slice(0,12),zwei=L.some((x,i)=>L[i+1]?.d===x.d),k=Math.min(C.length,L.length>8?3:zwei||L.length>3?2:1);let best=null;
- const preis=G_=>{const v=verteile(G_,L,schon);return v.miss*10+v.eis*.35+G_.reduce((a,r)=>a+C.indexOf(r)*.5+(nr-(letzte[r]??-9)<2?4:0)-(erste&&cover(rec(r)).x>=.6?3:0),0)};
+function gerichte(L,letzte,nr,schon){const P=list_('m').filter(id=>!fresh(id)&&reach(id)>0),alt=id=>(letzte[id]??-9)-(lieb(id)?1.5:0),R_=P.map((_,i)=>turnN(P,i+nr*2)),C=[...new Set([...R_,...P])].sort((a,b)=>alt(a)-alt(b)).slice(0,12),zwei=L.some((x,i)=>L[i+1]?.d===x.d),k=Math.min(C.length,L.length>8?3:zwei||L.length>3?2:1);let best=null;
+ const preis=G_=>{const v=verteile(G_,L,schon);return v.miss*10+v.eis*.35+G_.reduce((a,r)=>a+C.indexOf(r)*.5+(nr-(letzte[r]??-9)<2?4:0),0)+(k>1?aehnl(G_[0],G_[1])*4:0)};
  (function geh(i,G_){if(G_.length===k){const p=preis(G_);if(!best||p<best.p)best={p,G:G_};return}for(let j=i;j<C.length;j++)geh(j+1,[...G_,C[j]])})(0,[]);return best?.G||[]}
 // Schnelles für Tage, die kein Topf versorgt
 const schnell=(d,nicht)=>{const L=list_('m').filter(id=>!nicht.includes(id)).sort((a,b)=>zeit(rec(a))-zeit(rec(b))||hash(d+a)-hash(d+b));return L[hash(d)%Math.max(1,L.filter(id=>zeit(rec(id))<=20).length)]||L[0]||null};
-// Was schon im Plan steht, gilt. So ändert sich nach dem Einkaufen nichts mehr von selbst. Nur beim Neuplanen (neuPlan) wird es überschrieben.
-let kplan={},neuPlan=false;
-const steht=(d,x)=>{const m=!neuPlan&&G(mk(d))[d]?.m.find(m=>m.s===x&&!m.ba&&!m.o);return m&&m.st!=='skip'&&recs()[m.r]?m.r:null};
-function kochMain(s,sl){const c=cfg(),key=JSON.stringify([c.an,c.sd,c.sl,c.aus,c.koch,c.kn,c.kt,c.kan,c.kx,list_('m'),list_('m').filter(lieb)]);if(kplan.key!==key)kplan={key,s:c.an<s?c.an:s,o:{},sf:{},letzte:{},nr:0,seit:c.an};
- for(;kplan.s<=s;kplan.s=add(kplan.s,1)){const d=kplan.s;if(istKoch(d)){const L=versorgt(d),schon=kSlot()==='a'&&(steht(d,'m')||kplan.o[d+'m']),fest=L.map(x=>steht(x.d,x.x)),da=[...new Set(fest.filter(Boolean))],G_=da.length&&(d<today()||!fest.includes(null))?da:[...new Set([...da,...gerichte(L,kplan.letzte,kplan.nr,neuPlan&&d<=add(c.an,1),schon)])],v=verteile(G_,L,schon,fest);L.forEach((x,i)=>{if(v.o[i])kplan.o[x.d+x.x]=v.o[i]});G_.forEach(r=>kplan.letzte[r]=kplan.nr);kplan.nr++}
+// Was schon im Plan steht, gilt. So ändert sich nach dem Einkaufen nichts mehr von selbst.
+let kplan={};
+const steht=(d,x)=>{const m=G(mk(d))[d]?.m.find(m=>m.s===x&&!m.ba&&!m.o);return m&&m.st!=='skip'&&recs()[m.r]?m.r:null};
+function kochMain(s,sl){const c=cfg(),key=JSON.stringify([c.an,c.sd,c.sl,c.aus,c.koch,c.kn,c.kt,c.kan,c.kx,planV,today(),list_('m'),list_('m').filter(lieb)]);if(kplan.key!==key)kplan={key,s:[c.an,add(today(),-9)].sort()[1]<s?[c.an,add(today(),-9)].sort()[1]:s,o:{},sf:{},letzte:{},nr:0,seit:c.an};
+ for(;kplan.s<=s;kplan.s=add(kplan.s,1)){const d=kplan.s;if(istKoch(d)){const L=versorgt(d),schon=kSlot()==='a'&&(steht(d,'m')||kplan.o[d+'m']),fest=L.map(x=>steht(x.d,x.x)),da=[...new Set(fest.filter(Boolean))],reicht=da.length&&(d<today()||!verteile(da,L,schon,fest).miss),G_=reicht?da:[...new Set([...da,...gerichte(L,kplan.letzte,kplan.nr,schon)])],v=verteile(G_,L,schon,fest);L.forEach((x,i)=>{if(v.o[i])kplan.o[x.d+x.x]=v.o[i]});G_.forEach(r=>kplan.letzte[r]=kplan.nr);kplan.nr++}
   for(const x of['m','a'])if(c.sl.includes(x)&&!isOut(d,x)&&!kplan.o[d+x]){kplan.o[d+x]=schnell(d,[kplan.o[d+(x==='m'?'a':'m')],kplan.o[add(d,-1)+x],kplan.o[add(d,1)+'m'],kplan.o[add(d,1)+'a']]);kplan.sf[d+x]=1}}
  return kplan.o[s+sl]}
 // Feste Tage oder Rhythmus ändern. Ist der nächste Kochtag noch weit weg, kommt zum Start einer dazu.
-function kochSetzen(o){const c={...cfg(),...o},erst=late(today(),kSlot())||hour()>=20?add(today(),1):today(),neu={...o,an:today(),kx:{}};if(c.koch==='flex'&&(o.koch||!c.kan||c.kan<today()))neu.kan=o.kan||erst;saveCfg(neu);if(c.koch==='tage'&&c.kt&&!istKoch(erst)&&!istKoch(add(erst,1)))saveCfg({kx:{[erst]:1}});regen()}
+function kochSetzen(o){const c={...cfg(),...o},erst=late(today(),kSlot())||hour()>=20?add(today(),1):today(),neu={...o,an:today(),kx:{}};if(c.koch==='flex'&&(o.koch||!c.kan||c.kan<today()))neu.kan=o.kan||erst;saveCfg(neu);if(c.koch==='tage'&&c.kt&&!istKoch(erst)&&!istKoch(add(erst,1)))saveCfg({kx:{[erst]:1}});regen('umbau')}
 // Verschiebt den nächsten Kochtag: flexibel rückt alles mit, bei festen Tagen gilt es nur dieses eine Mal
-function kochAm(d,statt){const c=cfg(),kx=Object.fromEntries(Object.entries(c.kx).filter(([k])=>k>=today()));if(c.koch==='flex')saveCfg({kan:d,an:today()});else{if(statt&&statt!==d)kx[statt]=0;kx[d]=1;saveCfg({kx,an:today()})}regen()}
-function main(s,sl){if(mitTagen())return kochMain(s,sl);const c=cfg(),{n,P}=potSize();if(!P.length)return null;const key=[c.an,c.sd,n,c.sl,JSON.stringify(c.aus),P,P.filter(lieb)].join('|');if(topf.key!==key)topf={key,s:c.an<s?c.an:s,offen:[],i:50,o:{}};
- for(;topf.s<=s;topf.s=add(topf.s,1)){const d=topf.s,heute=[];topf.offen=topf.offen.filter(p=>p.n>0&&diff(p.d,d)<=reach(p.r));
-  for(const x of['m','a']){if(!c.sl.includes(x)||isOut(d,x))continue;let p=topf.offen.find(p=>p.n>0&&!heute.includes(p.r));if(!p){let r,k=0;do r=turnN(P,topf.i++);while(k++<P.length&&(heute.includes(r)||topf.offen.some(q=>q.n>0&&q.r===r)));topf.offen.push(p={r,n,d})}p.n--;heute.push(p.r);topf.o[d+x]=p.r}}
+function kochAm(d,statt){const c=cfg(),kx=Object.fromEntries(Object.entries(c.kx).filter(([k])=>k>=today()));if(c.koch==='flex')saveCfg({kan:d,an:today()});else{if(statt&&statt!==d)kx[statt]=0;kx[d]=1;saveCfg({kx,an:today()})}regen('umbau')}
+/* Wie es kommt: Neue Tage setzen fort, was im Plan steht. Erst den offenen Topf leer essen, dann das Gericht, das am längsten nicht dran war. */
+function main(s,sl){if(mitTagen())return kochMain(s,sl);const c=cfg(),{n,P}=potSize();if(!P.length)return null;const key=[c.sd,n,c.sl,JSON.stringify(c.aus),planV,today(),P,P.filter(lieb)].join('|');if(topf.key!==key)topf={key,s:add(today(),-9),offen:[],zul:{},o:{}};
+ for(;topf.s<=s;topf.s=add(topf.s,1)){const d=topf.s,heute=[],alt=!!G(mk(d))[d];topf.offen=topf.offen.filter(p=>p.n>0&&diff(p.d,d)<=reach(p.r));
+  const nimm=r=>{const p=topf.offen.find(p=>p.r===r&&p.n>0);if(p)p.n--;else topf.offen.push({r,n:n-1,d});heute.push(r);topf.zul[r]=d};
+  const fest=Object.fromEntries(['m','a'].map(x=>[x,steht(d,x)]));
+  for(const x of['m','a']){if(!c.sl.includes(x))continue;const vor=topf.offen.find(p=>p.n>0&&!heute.includes(p.r)&&fest.a!==p.r&&fest.m!==p.r)?.r;
+   const neu=vor||[...P].filter(r=>!heute.includes(r)&&!(x==='a'&&topf.o[d+'m']===r)&&r!==fest.a&&r!==fest.m).map(r=>({r,z:(topf.zul[r]?diff(topf.zul[r],d):30+hash(c.sd+'x'+r)%9)+(lieb(r)?4:0)-(topf.offen.some(p=>p.n>0&&p.r===r)?20:0)-9*Math.max(0,...[...heute,fest.a].filter(Boolean).map(h=>aehnl(h,r)))})).sort((a,b)=>b.z-a.z||hash(c.sd+a.r)-hash(c.sd+b.r))[0]?.r||P[0];
+   topf.o[d+x]=neu;if(fest[x])nimm(fest[x]);else if(!alt&&!isOut(d,x))nimm(neu)}}
  return topf.o[s+sl]??turnN(P,diff('2026-01-01',s))}
 // Auswärts essen: aus merkt sich Wochentag und Mahlzeit (z. B. „1m“ = montags mittags). Dafür wird nichts gekocht oder gekauft, nur grob mitgezählt.
 const isOut=(s,sl)=>!!cfg().aus[D(s).getDay()+sl],outE=sl=>({s:sl,o:1,w:1,n:'Auswärts essen',k:sl==='m'?750:850,pr:sl==='m'?30:35,p:1,st:'plan'});
-function tpl(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,id)=>id&&c.sl.includes(sl)&&!late(s,sl)?[{s:sl,r:id,p:1,st:'plan'}]:[];
- const F=list_('f'),oF=F.filter(x=>x!==c.fixf),f=R[c.fixf]&&(!we||!oF.length)?c.fixf:turn(R[c.fixf]?oF:F,s);
- const ab=[...c.sl].filter(k=>late(s,k)).join('');return fitDay({...(ab&&{ab}),m:[...e('f',f),...['m','a'].flatMap(k=>isOut(s,k)&&c.sl.includes(k)&&!late(s,k)?[outE(k)]:e(k,main(s,k)).map(m=>mitTagen()&&kplan.sf[s+k]?{...m,sf:1}:m)),...e('s',R[c.fixs]?c.fixs:turn(list_('s'),s))]},s)}
+// Frühstück und Snack: ein festes für unter der Woche oder der Reihe nach
+function neben(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,id)=>id&&c.sl.includes(sl)&&!late(s,sl)?[{s:sl,r:id,p:1,st:'plan'}]:[],F=list_('f'),oF=F.filter(x=>x!==c.fixf);
+ return[...e('f',R[c.fixf]&&(!we||!oF.length)?c.fixf:turn(R[c.fixf]?oF:F,s)),...e('s',R[c.fixs]?c.fixs:turn(list_('s'),s))]}
+function tpl(s){const c=cfg(),ab=[...c.sl].filter(k=>late(s,k)).join('');
+ return fitDay({...(ab&&{ab}),m:[...neben(s),...['m','a'].flatMap(k=>{if(!c.sl.includes(k)||late(s,k))return[];if(isOut(s,k))return[outE(k)];const r=main(s,k);return r?[{s:k,r,p:1,st:'plan',...(mitTagen()&&kplan.sf[s+k]?{sf:1}:{})}]:[]})].sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s))},s)}
 // Ist die Zeit für diese Mahlzeit heute schon vorbei? Dann wird dafür nichts mehr geplant, gekocht oder eingekauft.
 const ENDE={f:12,m:16,a:24,s:24},late=(s,sl)=>s===today()&&new Date().getHours()>=ENDE[sl];
 /* Portionen ans Tagesziel anpassen: probiert Größen durch und nimmt die beste Mischung.
@@ -176,14 +186,55 @@ function platz(b,src){const C=[];for(let j=0;j<=lasts(b);j++){const s=add(today(
 function raus(id){put('taste',{...G('taste'),[id]:-1});const n={...G('noten')};delete n[id];put('noten',n);const{src}=flow(14);for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const d=day(s);let x=0;d.m.forEach((m,i)=>{if(m.re===id)delete m.re;if(m.r!==id||m.o||m.st!=='plan'||['k','t'].includes(src[s+'|'+i]?.k))return;const h=/[ma]/.test(m.s),neu=[h?main(s,m.s):turn(list_(m.s),s),...list_(h?'m':m.s)].find(r=>r&&!d.m.some((q,k)=>k!==i&&q.r===r));if(neu){d.m[i]={s:m.s,r:neu,p:1,st:'plan'};x=1}});if(x)setDay(s,d)}tidy()}
 /* ---------- Standardwochen ----------  wochen = {id: {n: Name, t: {Wochentag: [Mahlzeiten]}}} */
 function wocheMerken(name){const t={};for(let j=0;j<7;j++){const s=add(today(),j);t[D(s).getDay()]=day(s).m.filter(m=>m.st!=='skip'&&!m.ba&&!m.i).map(m=>m.o?{s:m.s,o:1,w:m.w,n:m.n,k:m.k,pr:m.pr}:{s:m.s,r:m.r})}const id='w'+Date.now().toString(36)+cnt++;put('wochen',{...G('wochen'),[id]:{n:name,t}});return id}
-function wocheNehmen(id){const w=G('wochen')[id];freeze();for(let j=0;j<7;j++){const s=add(today(),j),d=day(s);for(const x of w.t[D(s).getDay()]||[]){if(late(s,x.s)||!cfg().sl.includes(x.s)||(!x.o&&!recs()[x.r]))continue;const i=d.m.findIndex(m=>m.s===x.s&&!m.ba);if(i>=0&&d.m[i].st==='eaten')continue;const n={...x,p:1,st:'plan',u:1};i<0?d.m.push(n):d.m[i]=n}d.m.forEach((m,i)=>{if(m.st==='plan'&&twin(d,i)>=0)m.d2=1});setDay(s,d)}tidy()}
+function wocheNehmen(id){const w=G('wochen')[id];freeze();for(let j=0;j<7;j++){const s=add(today(),j),d=day(s);for(const x of w.t[D(s).getDay()]||[]){if(late(s,x.s)||!cfg().sl.includes(x.s)||(!x.o&&!recs()[x.r]))continue;const i=d.m.findIndex(m=>m.s===x.s&&!m.ba);if(i>=0&&d.m[i].st==='eaten')continue;const n={...x,p:1,st:'plan',u:2};i<0?d.m.push(n):d.m[i]=n}d.m.forEach((m,i)=>{if(m.st==='plan'&&twin(d,i)>=0)m.d2=1});setDay(s,d)}tidy()}
 const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||(s<today()?{m:[]}:tpl(s)));
 const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{...(d.ab&&{ab:d.ab}),m:d.m}})};
 // Hält die nächsten 7 Tage fest, damit neue Rezepte nicht den Plan umwerfen, für den schon eingekauft wurde.
-function freeze(){frischInit();if(Object.keys(recs()).length<5)return;const o={};for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s])(o[mk(s)]??={})[s]=tpl(s)}for(const k in o)put(k,{...G(k),...o[k]});tidy()}
-// Plant ab heute Abend neu. Gegessenes, Auswärtiges und selbst Ausgesuchtes (u) bleibt.
-function regen(){neuPlan=true;kplan={};try{regen_()}finally{neuPlan=false;kplan={}}tidy()}
-function regen_(){for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),stay=o.m.filter(m=>(m.st!=='plan'&&!m.au)||(m.o&&!m.w)||m.u||(!j&&m.s!=='a'));setDay(s,{ab:o.ab,m:[...stay,...tpl(s).m.filter(m=>(j||m.s==='a')&&!stay.some(x=>x.s===m.s))]})}}
+function freeze(){frischInit();if(Object.keys(recs()).length<5)return;const o={};let n=0;for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s]){(o[mk(s)]??={})[s]=tpl(s);n++}}for(const k in o)put(k,{...G(k),...o[k]});if(n>=6)regen('neu');else tidy()}
+/* ---------- Woche planen ----------
+   Sucht für die freien Hauptmahlzeiten der nächsten 7 Tage eine gute Verteilung. Statt fester Reihenfolge bekommt jede mögliche Woche Minuspunkte:
+   zu oft kochen, Extra-Kochtage, halbe Töpfe, zweimal fast dasselbe am Tag, viel einkaufen, Frisches liegen lassen, gerade erst gegessen.
+   art: 'mix' = soll anders werden als jetzt, 'sanft' = nur ändern, was sich ändern muss, 'umbau' = andere Kochtage, Gerichte wenn möglich behalten, 'neu' = ohne Vorgeschichte.
+   Fest bleibt: gegessen, auswärts, selbst ausgesucht (u:1). Eine geladene Standardwoche (u:2) darf gemischt werden. */
+const festU=(m,art)=>m.u===1||(m.u&&art!=='mix');
+function planung(art='sanft',oft={}){const c=cfg(),t0=today(),MT=mitTagen(),kS=kSlot(),treu=art==='sanft'||art==='umbau',L=list_('m'),R={},Z=[],alt=new Set,lang_={};
+ const info=r=>R[r]??=(()=>{const x=rec(r),i=[];for(const[a,q]of x.i)for(const[b,w]of MAKE[a]&&batches().reduce((n,b)=>n+(b.r===a?b.n:0),0)<1?MAKE[a]:[[a,1]])if(!basic(b)&&!MAKE[b])i.push([b,w*q]);return{reach:reach(r),shelf:shelf(r),fresh:fresh(r),t:zeit(x),i,z:Math.random()*(treu?.3:1.6),l:lieb(r)}})();
+ for(let j=-6;j<0;j++)for(const m of G(mk(add(t0,j)))[add(t0,j)]?.m||[])if(m.r&&/[ma]/.test(m.s)&&m.st!=='skip'&&!m.o)lang_[m.r]=-j;
+ for(let j=0;j<7;j++){const s=add(t0,j),d=day(s);for(const x of['m','a']){if(!c.sl.includes(x))continue;const L_=d.m.filter(m=>m.s===x&&!m.ba),m=L_[0];if(L_.some(m=>m.o&&(!m.w||m.st!=='plan'))||m?.st==='skip'&&!m.au)continue;
+  if(m&&!m.o&&(m.st==='eaten'||late(s,x)||festU(m,art)||(!j&&x==='m'&&(treu||hour()>=11))))Z.push({s,j,x,r:m.r,fest:1,weg:m.st==='eaten'||late(s,x)});
+  else if(!late(s,x)&&!isOut(s,x)){const a=m&&!m.o?m.re||m.r:null;Z.push({s,j,x,r:a,alt:a});if(a)alt.add(a)}}}
+ // Festgehaltenes kommt beim Mischen nicht noch an anderen Tagen dazu, solange genug andere Gerichte da sind
+ if(art==='mix'){const f=new Set(Z.filter(z=>z.fest).map(z=>z.r)),N=L.filter(r=>!f.has(r));if(N.length>1)L.splice(0,L.length,...N)}
+ const kD=Array.from({length:7},(_,j)=>MT&&istKoch(add(t0,j))&&!(j===0&&late(t0,kS))),F=batches().filter(b=>!rec(b.r).part).map(b=>({r:b.r,n:b.n,k:b.l==='k',bis:b.l==='k'?lasts(b):99})),erst=kD.indexOf(true)<0?9:kD.indexOf(true),st0=sicher(),frisch_=Object.keys(st0).filter(a=>ings()[a]&&st0[a]>=ings()[a][4]*.2&&tage(a)&&(G('frisch')[a]||t0)&&frischM(a)>0);
+ function punkte(P){let k=0;const T=[],pool=F.map(b=>b.n),n={},tag={};
+  for(let i=0;i<Z.length;i++){const z=Z[i],r=P[i];if(!r){k+=30;continue}const e=info(r);
+   if(tag[z.j])k+=tag[z.j]===r?100:aehnl(tag[z.j],r)*6;tag[z.j]=r;n[r]=(n[r]||0)+1;if(z.weg)continue;
+   if(!z.fest){if(art==='mix'){if(z.alt===r)k+=2.2}else if(treu&&z.alt&&z.alt!==r)k+=art==='umbau'?.8:MT?2.6:5}
+   const b=F.findIndex((b,q)=>b.r===r&&pool[q]>=.6&&z.j<=b.bis);if(b>=0){pool[b]--;k-=F[b].k?6:1.2;continue}
+   let t=T.find(t=>t.r===r&&z.j-t.j<=e.reach&&(MT?t.c<8:z.j-t.j<=e.shelf?t.c-t.ice<c.mp:t.c<Math.max(4,c.mp))&&(!e.fresh||z.j===t.j));
+   if(!t){let j=z.j;if(MT&&!e.fresh&&!(kD[j]&&z.x===kS))for(let q=1;q<=e.reach&&z.j-q>=0;q++)if(kD[z.j-q]){j=z.j-q;break}T.push(t={r,j,c:0,ice:0,x:j===z.j&&!(kD[j]&&z.x===kS),mi:z.x==='m'&&j===z.j})}
+   t.c++;if(z.j-t.j>e.shelf){t.ice++;k+=.5}}
+  const am={};for(const t of T){am[t.j]=(am[t.j]||0)+1;if(MT){if(t.x)k+=(t.j>=erst?14:6)+info(t.r).t*.05;else if(t.c<2&&t.j<5)k+=2}else{k+=1.2+(t.mi?.8:0)+(t.j+t.c-1<6||t.c<2&&t.j<5?Math.max(0,c.mp-t.c)*1.6:0)}}
+  for(const j in am)k+=MT?(am[j]>2?(am[j]-2)*2.5:0):.8+(am[j]>1?.4:0);
+  const N=Object.keys(n);for(const r of N){const e=info(r);if(n[r]>2)k+=(n[r]-2)*(MT?.9:1.4)+Math.max(0,n[r]-3)*1.6;if(T.filter(t=>t.r===r).length>1)k+=4;if(lang_[r])k+=lang_[r]<4?1.4:.6;k+=e.z-(e.l?1.2:0)+(oft[r]||0)*.7+(art==='mix'&&alt.has(r)?.9:0)}
+  for(let a=0;a<N.length;a++)for(let b=a+1;b<N.length;b++)k+=aehnl(N[a],N[b])*(6/Math.max(4,N.length));
+  const st={},kauf=new Set;for(const t of T.sort((a,b)=>a.j-b.j))for(const[a,q]of info(t.r).i){const x=st[a]??st0[a]??0,w=q*t.c;st[a]=Math.max(0,x-w);if(x<w*.85)kauf.add(a)}
+  k+=kauf.size*.3;for(const a of frisch_){const x=st0[a],u=(st[a]??x)/x;k+=u*(roh(a)?5:1.5)}return k}
+ return{Z,L,P:Z.map(z=>z.r),punkte,info,alt}}
+// Ausprobieren und verbessern: kleine Änderungen, anfangs auch mal schlechtere, damit man nicht in der ersten brauchbaren Woche hängen bleibt
+function beste(pl,art){const{Z,L,punkte}=pl,frei=Z.map((z,i)=>z.fest?-1:i).filter(i=>i>=0),W=a=>a[Math.floor(Math.random()*a.length)];let B=null,bk=1e9;if(!frei.length||!L.length)return pl.P;
+ for(let n=0;n<(art==='sanft'?2:3);n++){let P=[...pl.P];if(art!=='sanft'||n)for(let q=0;q<frei.length;){const r=W(L),l=1+Math.floor(Math.random()*3);for(let e=0;e<l&&q<frei.length;e++)P[frei[q++]]=r}else frei.forEach(i=>{if(!L.includes(P[i]))P[i]=W(L)});
+  let k=punkte(P);if(k<bk){bk=k;B=P}const N=art==='sanft'?900:1100;for(let q=0;q<N;q++){const T=4*(1-q/N)**2+.05,Q=[...P],i=W(frei),z=Math.random();
+   if(z<.35)Q[i]=W(L);else if(z<.6){Q[i]=P[Math.floor(Math.random()*P.length)]||W(L);if(!L.includes(Q[i]))continue}else if(z<.8){const a=P[i],b=W(L);frei.forEach(x=>{if(Q[x]===a)Q[x]=b;else if(Q[x]===b)Q[x]=a})}else{const y=W(frei);[Q[i],Q[y]]=[Q[y],Q[i]]}
+   const v=punkte(Q);if(v<=k||Math.random()<Math.exp((k-v)/T)){P=Q;k=v;if(v<bk){bk=v;B=Q}}}}
+ return B}
+// Was passt statt b? Beste zuerst, und lieber etwas wirklich anderes.
+function andere(b){const pl=planung('sanft'),i=b.at.map(x=>pl.Z.findIndex(z=>z.s===x.s&&z.x===x.m.s)).filter(i=>i>=0);for(const x of pl.L)pl.info(x).z=0;
+ return pl.L.filter(x=>x!==b.r&&!b.at.some(a=>day(a.s).m.some((m,k)=>k!==a.i&&m.r===x&&/[ma]/.test(m.s)&&m.st!=='skip'))).map(x=>{const P=[...pl.P];i.forEach(k=>P[k]=x);return{r:x,k:pl.punkte(P)+aehnl(x,b.r)*6}}).sort((a,c)=>a.k-c.k||(a.r<c.r?-1:1)).map(x=>x.r)}
+// Schreibt die Woche neu. Frühstück und Snacks kommen aus der Reihenfolge, Hauptmahlzeiten aus der Suche.
+function regen(art='sanft',oft){const pl=planung(art,oft),B=beste(pl,art);for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),X=pl.Z.map((z,i)=>({...z,neu:B[i]})).filter(z=>z.s===s),da=x=>X.some(z=>z.s===s&&z.x===x&&!z.fest);
+  const bleibt=o.m.filter(m=>m.ba||(m.st!=='plan'&&!m.au)||(m.o&&!m.w)||(m.o&&isOut(s,m.s))||festU(m,art)||(/[ma]/.test(m.s)?!da(m.s)&&!isOut(s,m.s)&&cfg().sl.includes(m.s)&&!m.o:!j)),leer=x=>!bleibt.some(m=>m.s===x&&!m.ba);
+  setDay(s,{ab:o.ab,m:[...bleibt,...X.filter(z=>!z.fest&&z.neu&&leer(z.x)).map(z=>({s:z.x,r:z.neu,p:1,st:'plan'})),...['m','a'].filter(x=>isOut(s,x)&&cfg().sl.includes(x)&&!late(s,x)&&leer(x)).map(outE),...(j?neben(s).filter(m=>leer(m.s)):[])]})}tidy()}
 const twin=(d,i)=>d.m.findIndex((m,k)=>k!==i&&!m.o&&!d.m[i].o&&m.r===d.m[i].r&&m.st!=='skip'&&/[ma]/.test(m.s)&&/[ma]/.test(d.m[i].s));
 // Steht ein Gericht mittags und abends im Plan, bekommt eine der beiden Mahlzeiten ein anderes. Nur was man selbst doppelt gewählt hat (d2), bleibt.
 function unique(){for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const d=day(s),a=d.m.findIndex((m,i)=>m.st==='plan'&&!m.d2&&twin(d,i)>=0);if(a<0)continue;const b=twin(d,a),x=d.m[a],y=d.m[b];if(y.d2)continue;
