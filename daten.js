@@ -76,7 +76,7 @@ async function connect(){mode='claude';open_('nahrung-claude');const slow=setTim
 /* ========== Zutaten und Rezepte ========== */
 const ZUT=window.ZUTATEN,MAKE=window.VORKOCHEN,AIS=window.REGALE,CAT={};
 for(const id in KATALOG){const[n,s,t,i,d]=KATALOG[id];CAT[id]={n,s,t,d,i:i.split(',').map(x=>{const[a,q]=x.split(' ');return[a,+q]})}}
-const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0,an:'2026-01-01',fit:true,aus:{},ban:true,auto:true,koch:'',kn:3,kt:'',kan:'',kx:{},ek:'',et:''};
+const DEF={h:'',goal:'',sex:'',age:'',ziel:'zu',kcal:2500,prot:120,act:1.55,sl:'fmas',rest:true,fixf:'',fixs:'',veg:false,nofish:false,nopork:false,nonuts:false,lf:false,sd:0,an:'2026-01-01',fit:true,aus:{},ban:true,auto:true,koch:'',kn:3,kt:'',kan:'',kx:{},ek:'',et:'',nein:{}};
 const cfg=()=>{const c={...DEF,...G('settings')};c.mp??=c.rest?2:1;return c},ings=()=>{const o={...ZUT,...G('ings')},p=G('packs');for(const k in p)if(o[k]&&p[k]>0){o[k]=[...o[k]];o[k][4]=p[k]}return o};
 const iname=(id,c=cfg())=>{const g=ings()[id];return g?(c.lf&&(g[8]||'').includes('d')?g[0]+' (laktosefrei)':g[0]):'Unbekannte Zutat'};
 // Bausteine wie die Bolognese-Soße kann man vorkochen, aber nicht direkt einplanen.
@@ -84,14 +84,23 @@ const PARTS={bolo:{n:'Bolognese-Soße',s:'m',t:45,i:MAKE.bolo,part:1,d:'Zwiebeln
 // Fehlt fertige Soße, muss sie mitgekocht werden: Das dauert länger und braucht andere Zutaten.
 const ohne=(r,n=1)=>r.i.filter(([a,q])=>MAKE[a]&&batches().reduce((x,b)=>x+(b.r===a&&good(b,today())?b.n:0),0)<q*n-.05).map(x=>x[0]);
 const zeit=(r,n=1)=>ohne(r,n).reduce((t,a)=>Math.max(PARTS[a]?.t||45,t+25),r.t||15);
-const ALL=()=>({...CAT,...G('ideas'),...G('recipes')}),rec=id=>ALL()[id]||PARTS[id]||{n:'Gelöschtes Rezept',i:[],s:'m',d:''};
-const recs=()=>{const a=ALL(),t=G('taste'),own=G('recipes'),o={};for(const id in a)if(t[id]===1||(own[id]&&t[id]!==-1))o[id]=a[id];return o};
+/* ---------- Mag ich nicht ----------
+   nein = {Zutat: 'n' gar nicht | 'r' nur nicht roh}. Nebenzutaten fallen weg (steht dann in r.ohne). Lebt ein Gericht davon, kommt es nicht mehr vor (r.zu).
+   Gilt für mitgelieferte und vorgeschlagene Rezepte. Eigene bleiben, wie man sie geschrieben hat. ROH = wo die Zutat roh ins Essen kommt. */
+const ROH={cherry:'burgerbowl couscousb doener burger avotoast',onion:'doener',pepper:'wraps',carrot:'pbnoodles salmonbowl',apple:'quarkapple',garlic:'chpotato doener'};
+const TRAEGT=['tom','coco','pesto','curry','bolo','cream','lentil'],stoert=(id,a,N)=>N[a]==='n'||(N[a]==='r'&&(ROH[a]||'').split(' ').includes(id));
+function haupt(r,a){const I=ings(),k=L=>L.reduce((x,[b,q])=>{const g=I[b];return x+(g?g[2]*(/^(g|ml)$/.test(g[1])?q/100:q):0)},0),x=r.i.find(y=>y[0]===a),n=r.n.toLowerCase();return TRAEGT.includes(a)||GR[0].includes(a)||GR[1].includes(a)||(SYN[a]||'').split('|').some(w=>w.length>3&&n.includes(w))||(!!x&&k([x])>=k(r.i)*.22)}
+function anpassen(id,r,N){const weg=r.i.filter(([a])=>stoert(id,a,N)).map(x=>x[0]),zu=weg.some(a=>haupt(r,a))||r.i.some(([a])=>MAKE[a]?.some(([b])=>N[b]==='n'&&TRAEGT.concat(GR[0]).includes(b)));return zu?{...r,zu:1}:weg.length?{...r,i:r.i.filter(([a])=>!weg.includes(a)),ohne:weg}:r}
+let ang={};
+function angepasst(){const N=G('settings').nein;if(!N||!Object.keys(N).length)return{...CAT,...G('ideas')};if(ang.N!==N||ang.I!==S.ideas){ang={N,I:S.ideas,o:{}};const a={...CAT,...G('ideas')};for(const id in a)ang.o[id]=anpassen(id,a[id],N)}return ang.o}
+const ALL=()=>({...angepasst(),...G('recipes')}),rec=id=>ALL()[id]||PARTS[id]||{n:'Gelöschtes Rezept',i:[],s:'m',d:''};
+const recs=()=>{const a=ALL(),t=G('taste'),own=G('recipes'),o={};for(const id in a)if(!a[id].zu&&(t[id]===1||(own[id]&&t[id]!==-1)))o[id]=a[id];return o};
 function nut(list){let k=0,p=0;const I=ings();for(const[id,q]of list){if(MAKE[id]){const n=nut(MAKE[id]);k+=n.k*q;p+=n.p*q;continue}const g=I[id];if(!g)continue;const z=/^(g|ml)$/.test(g[1])?q/100:q;k+=g[2]*z;p+=g[3]*z}return{k,p}}
 // Eine Mahlzeit kann vom Rezept abweichen, dann steht die eigene Zutatenliste in e.i.
 const items=e=>e.i||rec(e.r).i;
 const val=e=>{if(e.o)return{k:+e.k||0,p:+e.pr||0};const n=nut(items(e));return{k:n.k*e.p,p:n.p*e.p}},title=e=>e.o?e.n:rec(e.r).n;
 const tags=id=>(ings()[id]?.[8]||''),basic=id=>tags(id).includes('g')||['milk','whey'].includes(id);
-const allowed=(r,c)=>!r.i.some(([a])=>{const t=tags(a);return(c.veg&&/[mfp]/.test(t))||(c.nofish&&t.includes('f'))||(c.nopork&&t.includes('p'))||(c.nonuts&&t.includes('n'))});
+const allowed=(r,c)=>!r.zu&&!r.i.some(([a])=>{const t=tags(a);return c.nein?.[a]==='n'||(c.veg&&/[mfp]/.test(t))||(c.nofish&&t.includes('f'))||(c.nopork&&t.includes('p'))||(c.nonuts&&t.includes('n'))});
 
 /* ========== Plan ========== */
 const SL={f:'Frühstück',m:'Mittagessen',a:'Abendessen',s:'Snack'},ORD='fmas';
@@ -109,7 +118,7 @@ function shelf(id){if(fresh(id))return 0;const a=allIngs(rec(id));return a.inclu
 // Wie ähnlich sind zwei Gerichte? 1 = fast dasselbe. Fleisch, Fisch und Soße zählen am meisten, Gewürze und Beilagen aus dem Schrank gar nicht.
 let aeh={};
 function kern(id){const r=rec(id);return new Map(allIngs(r).filter(a=>!basic(a)).map(a=>[a,roh(a)||/[mf]/.test(tags(a))?2.5:tags(a).includes('g')?0:1]))}
-function aehnl(a,b){if(a===b)return 1;const k=a<b?a+'|'+b:b+'|'+a;if(aeh.v!==S.recipes||aeh.w!==S.ideas)aeh={v:S.recipes,w:S.ideas};if(k in aeh)return aeh[k];const A=kern(a),B=kern(b),w=M=>[...M.values()].reduce((x,y)=>x+y,0),g=[...A].reduce((x,[i,q])=>x+(B.has(i)?q:0),0),soss=rec(a).i.some(([z])=>MAKE[z]&&rec(b).i.some(([y])=>y===z));return aeh[k]=soss?1:g/Math.max(1,Math.min(w(A),w(B)))}
+function aehnl(a,b){if(a===b)return 1;const k=a<b?a+'|'+b:b+'|'+a;if(aeh.v!==S.recipes||aeh.w!==S.ideas||aeh.n!==S.settings?.nein)aeh={v:S.recipes,w:S.ideas,n:S.settings?.nein};if(k in aeh)return aeh[k];const A=kern(a),B=kern(b),w=M=>[...M.values()].reduce((x,y)=>x+y,0),g=[...A].reduce((x,[i,q])=>x+(B.has(i)?q:0),0),soss=rec(a).i.some(([z])=>MAKE[z]&&rec(b).i.some(([y])=>y===z));return aeh[k]=soss?1:g/Math.max(1,Math.min(w(A),w(B)))}
 const reach=id=>freezes(id)?7:shelf(id);
 // Wie viele Mahlzeiten ein Topf im Plan wirklich hergibt: höchstens eine pro Tag, also zählt, wie lange genug Gerichte halten.
 const twoMains=()=>cfg().sl.includes('m')&&cfg().sl.includes('a');
@@ -202,7 +211,7 @@ function planung(art='sanft',oft={}){const c=cfg(),t0=today(),MT=mitTagen(),kS=k
  const info=r=>R[r]??=(()=>{const x=rec(r),i=[];for(const[a,q]of x.i)for(const[b,w]of MAKE[a]&&batches().reduce((n,b)=>n+(b.r===a?b.n:0),0)<1?MAKE[a]:[[a,1]])if(!basic(b)&&!MAKE[b])i.push([b,w*q]);return{reach:reach(r),shelf:shelf(r),fresh:fresh(r),t:zeit(x),i,z:Math.random()*(treu?.3:1.6),l:lieb(r)}})();
  for(let j=-6;j<0;j++)for(const m of G(mk(add(t0,j)))[add(t0,j)]?.m||[])if(m.r&&/[ma]/.test(m.s)&&m.st!=='skip'&&!m.o)lang_[m.r]=-j;
  for(let j=0;j<7;j++){const s=add(t0,j),d=day(s);for(const x of['m','a']){if(!c.sl.includes(x))continue;const L_=d.m.filter(m=>m.s===x&&!m.ba),m=L_[0];if(L_.some(m=>m.o&&(!m.w||m.st!=='plan'))||m?.st==='skip'&&!m.au)continue;
-  if(m&&!m.o&&(m.st==='eaten'||late(s,x)||festU(m,art)||(!j&&x==='m'&&(treu||hour()>=11))))Z.push({s,j,x,r:m.r,fest:1,weg:m.st==='eaten'||late(s,x)});
+  if(m&&!m.o&&(m.st==='eaten'||late(s,x)||festU(m,art)||(!j&&x==='m'&&!rec(m.r).zu&&(treu||hour()>=11))))Z.push({s,j,x,r:m.r,fest:1,weg:m.st==='eaten'||late(s,x)});
   else if(!late(s,x)&&!isOut(s,x)){const a=m&&!m.o?m.re||m.r:null;Z.push({s,j,x,r:a,alt:a});if(a)alt.add(a)}}}
  // Festgehaltenes kommt beim Mischen nicht noch an anderen Tagen dazu, solange genug andere Gerichte da sind
  if(art==='mix'){const f=new Set(Z.filter(z=>z.fest).map(z=>z.r)),N=L.filter(r=>!f.has(r));if(N.length>1)L.splice(0,L.length,...N)}
@@ -235,8 +244,8 @@ function andere(b){const pl=planung('sanft'),i=b.at.map(x=>pl.Z.findIndex(z=>z.s
  return pl.L.filter(x=>x!==b.r&&!b.at.some(a=>day(a.s).m.some((m,k)=>k!==a.i&&m.r===x&&/[ma]/.test(m.s)&&m.st!=='skip'))).map(x=>{const P=[...pl.P];i.forEach(k=>P[k]=x);return{r:x,k:pl.punkte(P)+aehnl(x,b.r)*6+(pl.P.includes(x)?4:0)}}).sort((a,c)=>a.k-c.k||(a.r<c.r?-1:1)).map(x=>x.r)}
 // Schreibt die Woche neu. Frühstück und Snacks kommen aus der Reihenfolge, Hauptmahlzeiten aus der Suche.
 function regen(art='sanft',oft){const pl=planung(art,oft),B=beste(pl,art);for(let j=0;j<7;j++){const s=add(today(),j),o=day(s),X=pl.Z.map((z,i)=>({...z,neu:B[i]})).filter(z=>z.s===s),da=x=>X.some(z=>z.s===s&&z.x===x&&!z.fest);
-  const bleibt=o.m.filter(m=>m.ba||(m.st!=='plan'&&!m.au)||(m.o&&!m.w)||(m.o&&isOut(s,m.s))||festU(m,art)||(/[ma]/.test(m.s)?!da(m.s)&&!isOut(s,m.s)&&cfg().sl.includes(m.s)&&!m.o:!j)),leer=x=>!bleibt.some(m=>m.s===x&&!m.ba);
-  setDay(s,{ab:o.ab,m:[...bleibt,...X.filter(z=>!z.fest&&z.neu&&leer(z.x)).map(z=>({s:z.x,r:z.neu,p:1,st:'plan'})),...['m','a'].filter(x=>isOut(s,x)&&cfg().sl.includes(x)&&!late(s,x)&&leer(x)).map(outE),...(j?neben(s).filter(m=>leer(m.s)):[])]})}tidy()}
+  const bleibt=o.m.filter(m=>m.ba||(m.st!=='plan'&&!m.au)||(m.o&&!m.w)||(m.o&&isOut(s,m.s))||festU(m,art)||(/[ma]/.test(m.s)?!da(m.s)&&!isOut(s,m.s)&&cfg().sl.includes(m.s)&&!m.o:!j&&!rec(m.r).zu)),leer=x=>!bleibt.some(m=>m.s===x&&!m.ba);
+  setDay(s,{ab:o.ab,m:[...bleibt,...X.filter(z=>!z.fest&&z.neu&&leer(z.x)).map(z=>({s:z.x,r:z.neu,p:1,st:'plan'})),...['m','a'].filter(x=>isOut(s,x)&&cfg().sl.includes(x)&&!late(s,x)&&leer(x)).map(outE),...neben(s).filter(m=>leer(m.s)&&(j||o.m.some(x=>x.s===m.s&&rec(x.r).zu)))]})}tidy()}
 const twin=(d,i)=>d.m.findIndex((m,k)=>k!==i&&!m.o&&!d.m[i].o&&m.r===d.m[i].r&&m.st!=='skip'&&/[ma]/.test(m.s)&&/[ma]/.test(d.m[i].s));
 // Steht ein Gericht mittags und abends im Plan, bekommt eine der beiden Mahlzeiten ein anderes. Nur was man selbst doppelt gewählt hat (d2), bleibt.
 function unique(){for(let j=0;j<14;j++){const s=add(today(),j);if(!G(mk(s))[s])continue;const d=day(s),a=d.m.findIndex((m,i)=>m.st==='plan'&&!m.d2&&twin(d,i)>=0);if(a<0)continue;const b=twin(d,a),x=d.m[a],y=d.m[b];if(y.d2)continue;
@@ -373,7 +382,7 @@ function ask(f){const c=cfg(),t=G('taste'),a=ALL(),names=v=>Object.keys(t).filte
  const no=[c.veg&&'vegetarisch',c.nofish&&'kein Fisch',c.nopork&&'kein Schwein',c.nonuts&&'keine Nüsse',c.lf&&'laktosefreie Milchprodukte'].filter(Boolean).join(', ');
  return`Schlag mir 5 alltagstaugliche Gerichte vor, die ich noch nicht kenne. ${f==='da'?'Nutze möglichst nur, was ich zu Hause habe.':f==='neu'?'Trau dich, mir neue Zutaten oder Küchen zu zeigen, die trotzdem zu meinem Geschmack passen.':'Triff meinen Geschmack möglichst gut.'}
 Mag ich: ${names(1)}. Mag ich nicht: ${names(-1)}. Schon vorgeschlagen, nicht wiederholen: ${Object.values(a).map(r=>r.n).join('; ')}.
-Zu Hause: ${st}. Vorgaben: ${no||'keine'}. Ziel pro Tag: ${c.kcal} kcal und ${c.prot} g Protein bei ${c.sl.length} Mahlzeiten. Fleisch, Fisch und Hack immer ganz durchgaren.
+Zu Hause: ${st}. Vorgaben: ${no||'keine'}.${(L=>L.length?' Diese Zutaten mag ich nicht: '+L.map(([a,m])=>iname(a)+(m==='r'&&ROH[a]?' (nur roh nicht, gekocht ist gut)':'')).join(', ')+'.':'')(Object.entries(c.nein).filter(([a])=>ings()[a]))} Ziel pro Tag: ${c.kcal} kcal und ${c.prot} g Protein bei ${c.sl.length} Mahlzeiten. Fleisch, Fisch und Hack immer ganz durchgaren.
 Benutze wenn möglich genau diese Zutatennamen und Einheiten: ${Object.values(ZUT).filter(g=>g[5]).map(g=>g[0]+' ['+g[1]+']').join(', ')}.
 Antworte nur mit einem JSON-Array: [{"name":"","art":"fruehstueck|hauptgericht|snack","minuten":20,"warum":"ein kurzer Satz, warum es zu mir passt","zubereitung":"2 bis 4 Sätze","zutaten":[{"name":"","menge":100,"einheit":"g|ml|Stk","kcal":0,"protein":0}]}]. Mengen für eine Portion, kcal und protein pro 100 g/ml oder pro Stück.`}
 function learn(arr){if(!Array.isArray(arr))throw 0;const I=ings(),by={};for(const k in I)by[I[k][0].toLowerCase()]=k;const ni={...G('ings')},id2={...G('ideas')};let n=0;

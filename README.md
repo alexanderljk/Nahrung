@@ -61,6 +61,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Kochmodus:** Ein Schritt nach dem anderen in großer Schrift, mit den Mengen für den ganzen Topf und Timern. Bei mehreren Töpfen berechnet die App die Reihenfolge. Der Bildschirm bleibt an, und nach einem Absturz geht es am selben Schritt weiter. Die Einzelschritte stehen in `schritte.js`, eigene Rezepte werden aus ihrem Text zerlegt.
 - **Angebrochenes:** Die App merkt sich, wann eine Packung angefangen wurde, und schlägt rechtzeitig ein Gericht dafür vor.
 - **Gab es nicht:** Im Einkauf auf die drei Punkte tippen und Ersatz, ein anderes Gericht oder Weglassen wählen.
+- **Mag ich nicht:** Unter „Profil“ Zutaten ausschließen, ganz oder nur roh. Nebenzutaten fallen in den Rezepten weg, sonst kommt das Gericht nicht mehr vor.
 - **Monatsrückblick:** Unter „Verlauf“, in den ersten Tagen des Monats auch auf „Heute“.
 - **Reste zuerst:** Fertige Portionen im Kühlschrank kommen automatisch auf die nächsten freien Mahlzeiten. Selbst Ausgesuchtes bleibt.
 - **Bewerten:** „Gerne öfter“ verdoppelt die Häufigkeit im Plan, „Nicht mehr“ nimmt das Gericht heraus.
