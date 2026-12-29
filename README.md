@@ -59,7 +59,7 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Woche planen:** Die App vergleicht viele mögliche Wochen und nimmt eine gute: wenig Kochtage, kurze Einkaufsliste, Vorhandenes zuerst, keine ähnlichen Gerichte am selben Tag. Einzelne Gerichte lassen sich festhalten, der Rest wird neu gemischt.
 - **Noch Hunger?** Nach dem Abendessen zeigt „Heute“, was fertig ist oder schnell geht. Bis 4 Uhr zählt es noch für den Vortag.
 - **Später essen:** Ist die Zeit für Frühstück oder Mittagessen vorbei, fragt „Heute“ nach, statt es abzuhaken. Bei „Noch nicht“ bleibt die Mahlzeit dran.
-- **Kochmodus:** Ein Schritt nach dem anderen in großer Schrift, mit den Mengen für den ganzen Topf und Timern. Bei mehreren Töpfen berechnet die App die Reihenfolge. Der Bildschirm bleibt an, und nach einem Absturz geht es am selben Schritt weiter. Die Einzelschritte stehen in `schritte.js`, eigene Rezepte werden aus ihrem Text zerlegt.
+- **Kochmodus:** Ein Schritt nach dem anderen in großer Schrift, mit den Mengen für den ganzen Topf und Timern. Bei mehreren Töpfen berechnet die App die Reihenfolge. Wie viele Mahlzeiten es werden, lässt sich vor dem Start und am Ende ändern. Der Bildschirm bleibt an, und nach einem Absturz geht es am selben Schritt weiter. Die Einzelschritte stehen in `schritte.js`, eigene Rezepte werden aus ihrem Text zerlegt.
 - **Angebrochenes:** Die App merkt sich, wann eine Packung angefangen wurde, und schlägt rechtzeitig ein Gericht dafür vor.
 - **Gab es nicht:** Im Einkauf auf die drei Punkte tippen und Ersatz, ein anderes Gericht oder Weglassen wählen.
 - **Mag ich nicht:** Unter „Profil“ Zutaten ausschließen, ganz oder nur roh. Nebenzutaten fallen in den Rezepten weg, sonst kommt das Gericht nicht mehr vor.

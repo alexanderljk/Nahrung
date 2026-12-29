@@ -293,7 +293,7 @@ function give(u){const st={...G('stock')},pr=copy(G('prep'));let p=0;const E={..
 function state(s,i,st){const d=day(s),e=d.m[i];if(e.used){give(e.used);delete e.used}e.st=st;delete e.au;if(st==='eaten'&&!e.o)e.used=use_(items(e),e.p,e.i?'':e.r,s<today()?s:today());setDay(s,d)}
 // n Portionen gekocht, davon fz in den Tiefkühler
 let cnt=0;
-function cooked(r,n,fz,d=today()){use_(rec(r).i,n,'',d);const pr=copy(G('prep')),id=d<today()?'p'+d.replace(/-/g,'')+r+(G('prep')['p'+d.replace(/-/g,'')+r+'k']||G('prep')['p'+d.replace(/-/g,'')+r+'t']?(cnt++).toString(36):''):'p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>400)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,g:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,g:fz,d,l:'t'};put('prep',pr)}
+function cooked(r,n,fz,d=today(),i=rec(r).i){use_(i,n,'',d);const pr=copy(G('prep')),id=d<today()?'p'+d.replace(/-/g,'')+r+(G('prep')['p'+d.replace(/-/g,'')+r+'k']||G('prep')['p'+d.replace(/-/g,'')+r+'t']?(cnt++).toString(36):''):'p'+Date.now().toString(36)+(cnt++).toString(36);for(const k in pr)if(pr[k].n<=0&&diff(pr[k].d,d)>400)delete pr[k];if(n-fz>0)pr[id+'k']={r,n:n-fz,g:n-fz,d,l:'k'};if(fz>0)pr[id+'t']={r,n:fz,g:fz,d,l:'t'};put('prep',pr)}
 // Geht die nächsten Tage durch: Woher kommt jede Mahlzeit, und wann muss was gekocht werden?
 function flow(H=11,start_=today(),all=false){const c=cfg(),MT=mitTagen(),J=[],src={},pool=batches().map(b=>({...b,left:b.n})),X=Object.entries(G('cooks')).map(([id,k])=>({id,...k}));
  for(let j=0;j<H;j++){const s=add(start_,j);for(const k of X)if(k.d===s||(!j&&k.d<s))J.push({id:k.id,r:k.r,d:s,n:k.n,left:k.n,eat:0,fz:0,c:0,ci:0,last:s,x:1});
