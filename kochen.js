@@ -91,7 +91,7 @@ function kGeh(i){K.i=Math.max(-1,Math.min(K.S.length,i));kListeAuf=false;kSel=nu
 
 /* ---------- Bedienung ---------- */
 const KA={
-koche:t=>{const d=t.d||today(),i=+t.i,m=day(d).m[i],o=flow(11).src[d+'|'+i],j=o?.j,p=j&&rec(m.r).s==='m'?heuteToepfe().find(x=>x.r===m.r&&(!m.i||x.i)):null;kStart(p||{r:m.r,...(m.i&&{i:m.i}),n:m.p,c:1,fz:0,ent:d===today()?{d,i,p:m.p}:null})},
+koche:t=>{const d=t.d||today(),i=+t.i,m=day(d).m[i];if(late(d,m.s)&&m.st==='plan')noch(m.s);const o=flow(11).src[d+'|'+i],j=o?.j,p=j&&rec(m.r).s==='m'?heuteToepfe().find(x=>x.r===m.r&&(!m.i||x.i)):null;kStart(p||{r:m.r,...(m.i&&{i:m.i}),n:m.p,c:1,fz:0,ent:d===today()?{d,i,p:m.p}:null})},
 kochab:()=>kStart({r:dr.r,n:dr.n,c:Math.max(1,Math.round(dr.m&&dr.n===dr.n0?+dr.m:dr.n)),fz:dr.fz||0,ent:dr.ent||null,...(dr.cid&&{cid:dr.cid})}),
 kauf:()=>kAuf(),kaus:()=>{if(K&&K.i<0){K=null;kSpeichern()}kZu()},
 klos:()=>{const O=ordnen(kTopfe());K.P=kTopfe();K.S=O.S;K.beg=Date.now();tonBereit();wach();kGeh(0)},

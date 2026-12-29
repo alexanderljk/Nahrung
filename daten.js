@@ -171,7 +171,11 @@ function neben(s){const c=cfg(),R=recs(),we=[0,6].includes(D(s).getDay()),e=(sl,
 function tpl(s){const c=cfg(),ab=[...c.sl].filter(k=>late(s,k)).join('');
  return fitDay({...(ab&&{ab}),m:[...neben(s),...['m','a'].flatMap(k=>{if(!c.sl.includes(k)||late(s,k))return[];if(isOut(s,k))return[outE(k)];const r=main(s,k);return r?[{s:k,r,p:1,st:'plan',...(mitTagen()&&kplan.sf[s+k]?{sf:1}:{})}]:[]})].sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s))},s)}
 // Ist die Zeit für diese Mahlzeit heute schon vorbei? Dann wird dafür nichts mehr geplant, gekocht oder eingekauft.
-const ENDE={f:12,m:16,a:24,s:24},late=(s,sl)=>s===today()&&new Date().getHours()>=ENDE[sl];
+const ENDE={f:12,m:16,a:24,s:24},late=(s,sl)=>s===today()&&new Date().getHours()>=ENDE[sl]&&!(G(mk(s))[s]?.sp||'').includes(sl);
+// „Noch nicht gegessen“: sp = Mahlzeiten, die heute trotz der Uhrzeit noch offen sind. Sie werden weiter geplant, gekocht und eingekauft.
+const noch=(...L)=>{const s=today(),d=day(s);d.sp=[...new Set((d.sp||'')+L.join(''))].join('');setDay(s,d)};
+// Vorbei, aber noch nicht beantwortet: Danach fragt „Heute“, bevor es zur nächsten Mahlzeit geht. Auswärts wird nicht gefragt.
+const ungefragt=d=>d.m.map((m,i)=>({m,i})).filter(({m})=>m.st==='plan'&&!m.o&&late(today(),m.s))
 /* Portionen ans Tagesziel anpassen: probiert Größen durch und nimmt die beste Mischung.
    Snack und Frühstück ändern sich eher als Hauptgerichte. Fest bleibt, was gegessen, auswärts, abgewandelt, schon vorgekocht oder selbst eingestellt (ps) ist. */
 const ANTEIL={f:.22,m:.3,a:.3,s:.18},STUFEN=[.75,1,1.25,1.5],ZAEH={f:.08,m:.12,a:.12,s:.05};
@@ -198,7 +202,7 @@ function raus(id){put('taste',{...G('taste'),[id]:-1});const n={...G('noten')};d
 function wocheMerken(name){const t={};for(let j=0;j<7;j++){const s=add(today(),j);t[D(s).getDay()]=day(s).m.filter(m=>m.st!=='skip'&&!m.ba&&!m.i&&!m.nz).map(m=>m.o?{s:m.s,o:1,w:m.w,n:m.n,k:m.k,pr:m.pr}:{s:m.s,r:m.r})}const id='w'+Date.now().toString(36)+cnt++;put('wochen',{...G('wochen'),[id]:{n:name,t}});return id}
 function wocheNehmen(id){const w=G('wochen')[id];freeze();for(let j=0;j<7;j++){const s=add(today(),j),d=day(s);for(const x of w.t[D(s).getDay()]||[]){if(late(s,x.s)||!cfg().sl.includes(x.s)||(!x.o&&!recs()[x.r]))continue;const i=d.m.findIndex(m=>m.s===x.s&&!m.ba);if(i>=0&&d.m[i].st==='eaten')continue;const n={...x,p:1,st:'plan',u:2};i<0?d.m.push(n):d.m[i]=n}d.m.forEach((m,i)=>{if(m.st==='plan'&&twin(d,i)>=0)m.d2=1});setDay(s,d)}tidy()}
 const mk=s=>'days-'+s.slice(0,7),day=s=>copy(G(mk(s))[s]||(s<today()?{m:[]}:tpl(s)));
-const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{...(d.ab&&{ab:d.ab}),m:d.m}})};
+const setDay=(s,d)=>{d.m.sort((a,b)=>ORD.indexOf(a.s)-ORD.indexOf(b.s));put(mk(s),{...G(mk(s)),[s]:{...(d.ab&&{ab:d.ab}),...((d.sp??G(mk(s))[s]?.sp)&&{sp:d.sp??G(mk(s))[s].sp}),m:d.m}})};
 // Hält die nächsten 7 Tage fest, damit neue Rezepte nicht den Plan umwerfen, für den schon eingekauft wurde.
 function freeze(){frischInit();if(Object.keys(recs()).length<5)return;const o={};let n=0;for(let j=0;j<7;j++){const s=add(today(),j);if(!G(mk(s))[s]){(o[mk(s)]??={})[s]=tpl(s);n++}}for(const k in o)put(k,{...G(k),...o[k]});if(n>=6)regen('neu');else tidy()}
 /* ---------- Woche planen ----------
@@ -305,6 +309,8 @@ function flow(H=11,start_=today(),all=false){const c=cfg(),MT=mitTagen(),J=[],sr
 // „Lief wie geplant“: isst alles in yes, lässt den Rest aus und kocht dabei die Töpfe, die an dem Tag dran waren.
 // nicht = Gerichte, die an dem Tag doch nicht gekocht wurden.
 const toepfe=s=>flow(11,s,true).J.filter(k=>k.d===s&&!k.i&&(k.x||rec(k.r).s==='m')&&(k.x||k.vor||k.c>1||k.n>1.6));
+// „Ja, gegessen“: so, wie es geplant war. War es der erste Teil eines Topfs, steht der Rest danach im Kühlschrank.
+function wieGeplant(I){const s=today(),{src}=flow(11,s,true);let rest_=0;for(const i of I){const m=day(s).m[i],o=src[s+'|'+i],k=o?.j;if(k&&!m.i&&k.d===s&&(k.x||o.k==='new')&&rec(m.r).s==='m'&&k.n>m.p+.05){cooked(k.r,k.n,k.x&&freezes(k.r)?k.fz+k.left:k.fz);if(k.id){const c={...G('cooks')};delete c[k.id];put('cooks',c)}rest_+=k.n-m.p}state(s,i,'eaten')}tidy();return rest_}
 function confirmDay(s,yes,nicht=new Set){const F=toepfe(s),rid=id=>{const c={...G('cooks')};delete c[id];put('cooks',c)};
  for(const k of F){if(!nicht.has(k.r))cooked(k.r,k.n,k.x&&freezes(k.r)?k.fz+k.left:k.fz,s);if(k.id)rid(k.id)}
  day(s).m.forEach((m,i)=>{if(m.st==='plan')state(s,i,yes.has(i)?'eaten':'skip')})}
@@ -312,7 +318,7 @@ function confirmDay(s,yes,nicht=new Set){const F=toepfe(s),rid=id=>{const c={...
    Am nächsten Tag trägt die App den Plan selbst ein. auto merkt sich den Stand davor und danach, damit man ihn korrigieren kann. */
 let online=false;
 const offene=()=>[7,6,5,4,3,2,1].map(j=>add(today(),-j)).filter(s=>s>(G('review').bis||'')&&G(mk(s))[s]?.m.some(m=>m.st==='plan'));
-const angenommen=(s,m)=>cfg().auto&&s===today()&&m.st==='plan'&&late(s,m.s),zaehlt=s=>m=>isE(m)||angenommen(s,m);
+const angenommen=(s,m)=>cfg().auto&&s===today()&&m.st==='plan'&&!!m.o&&late(s,m.s),zaehlt=s=>m=>isE(m)||angenommen(s,m);
 function neuerTag(){if(!cfg().auto||(mode==='fb'&&!online))return false;const A=offene(),O=A.filter(s=>diff(s,today())<=4);if(!A.length)return false;
  if(O.length){const K=[...new Set([...O.map(mk),...[0,8].map(j=>mk(add(today(),j))),'stock','prep','cooks','eis','offen'])],bild=()=>Object.fromEntries(K.map(k=>[k,copy(S[k]??{})])),vor=bild();for(const s of O)confirmDay(s,new Set(day(s).m.map((m,i)=>i)));tidy();put('auto',{am:today(),tage:O,vor,nach:bild()})}
  put('review',{...G('review'),bis:add(today(),-1)});return true}
