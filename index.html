@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8">
+<!-- Erlaubt nur eigenen Code und Verbindungen zu Firebase. Kommt ein neuer Dienst dazu, muss er hier rein. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'self' 'unsafe-inline';img-src 'self' data:;font-src 'self';manifest-src 'self';worker-src 'self';connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com;base-uri 'none';form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nahrung</title>
 <meta name="claude:search" content="Nahrung ist ein Essensplaner auf Deutsch. Man sagt zu Rezeptvorschlägen Ja oder Nein, bekommt daraus einen Tages- und Wochenplan, eine Einkaufsliste mit Vorrat und verfolgt Kalorien, Protein und Gewicht. Man kocht mehrere Portionen vor und sieht, was fertig im Kühlschrank und Tiefkühler steht. Helle Karten, oben ein grüner Bereich mit großer Kalorienzahl. Auch: Meal Prep, Meal Planner, Rezepte-App, Kalorientracker.">
 <meta name="theme-color" media="(prefers-color-scheme:light)" content="#f0f2ee"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="#0c100e"><meta name="referrer" content="no-referrer">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.png?v=4"><link rel="apple-touch-icon" href="icon.png?v=4">
-<link rel="stylesheet" href="stil.css?v=20">
+<link rel="stylesheet" href="stil.css?v=21">
 </head><body>
 <div id="net" hidden></div>
 <nav class="nav" id="nav" aria-label="Bereiche"></nav>
@@ -17,11 +19,11 @@
 <script src="rezepte.js?v=6"></script>
 <script src="schritte.js?v=1"></script>
 <script src="abgleich.js?v=1"></script>
-<script src="daten.js?v=21"></script>
+<script src="daten.js?v=22"></script>
 <script src="text.js?v=6"></script>
 <script src="banane.js?v=1"></script>
 <script src="kochen.js?v=3"></script>
 <script src="vorrat.js?v=2"></script>
 <script src="rueckblick.js?v=1"></script>
-<script src="ansichten.js?v=21"></script>
+<script src="ansichten.js?v=22"></script>
 </body></html>

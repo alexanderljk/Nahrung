@@ -74,7 +74,7 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 .row input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:28px;min-height:28px;padding:0;margin:0;border-radius:50%;flex:none;background:none;border:2px solid var(--ring);cursor:pointer}
 .row input[type=checkbox]:checked{background:var(--green);border-color:var(--green);display:grid;place-items:center}.row input[type=checkbox]:checked::before{content:"";width:16px;height:16px;background:var(--on);clip-path:polygon(14% 50%,6% 59%,38% 88%,94% 24%,85% 16%,37% 70%)}
 .got .nm,.got .num{color:var(--soft);text-decoration:line-through}
-.amt{display:flex;align-items:center;gap:8px;flex:none}.amt input{width:78px;min-height:44px;margin:0;text-align:right;color:var(--ink)}.amt span{width:42px;font-size:14px}
+
 .star{background:none!important;color:var(--soft);margin-right:-10px}.star[aria-pressed=true]{color:light-dark(#c98a00,#ffd275)}.star[aria-pressed=true] svg{fill:currentColor}
 
 /* Worauf hast du Lust? */
@@ -85,7 +85,7 @@ header.pg{display:flex;align-items:center;gap:8px;min-height:50px}header.pg>div{
 
 /* Routine */
 .lust>.two{margin-top:14px}.dots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin:10px 0 8px;text-align:center}.dots i{display:grid;place-items:center;width:32px;height:32px;margin:0 auto 4px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--line)}.dots .half i{background:light-dark(#cfe6d8,#234233);box-shadow:none}.dots .ok i{background:var(--green);box-shadow:none}.dots svg{width:18px;height:18px;fill:none;stroke:var(--on);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
-.stp{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.stp i{height:5px;border-radius:3px;background:light-dark(#d8ddd5,#2a322d)}.stp .on{background:var(--green)}
+
 .cal{color:var(--ink);text-decoration:none}.cal b{display:block}.cal>svg{width:18px;height:18px;fill:none;stroke:var(--soft);stroke-width:2}#sb label.row small{display:inline;margin-left:4px}.txt.mid{justify-self:center}
 
 /* Kreatin: Die Welle steht so hoch, wie der Speicher voll ist */
@@ -195,7 +195,7 @@ dialog::backdrop{background:#050a07a6}dialog[open]{animation:up .24s cubic-bezie
 }
 @media(min-width:980px){
   .t-heute .hero{grid-template-columns:240px minmax(0,1fr);gap:4px 36px;padding-inline:28px}.t-heute .hero>.r{grid-column:1/-1;justify-content:center}.t-heute .hero>.r>.ic{display:none}.t-heute .dial{margin:0;width:240px;max-width:none}.t-heute .dial b{font-size:54px}.t-heute .dial small{font-size:16px}.t-heute .macro{margin:0;gap:12px}.t-heute .macro b{font-size:24px}.t-heute .macro small{font-size:16px}
-  .wid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}.wid.even{grid-template-columns:repeat(2,minmax(0,1fr))}.col{gap:16px}
+  .wid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}.col{gap:16px}
   .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;background:var(--card);border-radius:22px;padding:14px 6px}
   .day.card{background:none;padding:0 8px;border-radius:0;display:grid;grid-template-rows:subgrid;grid-row:1/-1;border-left:1px solid var(--line)}.day.card:first-child{border:0}
   .day>header small{display:none}.day>header button{font-size:16px;font-weight:700;min-height:44px}.day .sum{padding-top:10px}

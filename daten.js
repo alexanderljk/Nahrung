@@ -63,7 +63,7 @@ async function pull(first){const here=store,L=await rows();if(here!==store)retur
  ready=true;keep();merk();[...dirty].forEach(flush);return neu}
 async function enter(){mode='fb';lerr=lok='';open_('nahrung-'+ses.id);ls.del('nahrung-als-gast');ready=Object.keys(S).length>0;render();
  try{await pull(true);net();online=true;freeze();neuerTag()}catch(e){online=false;if(!ses)return;ready=true;net(e)}render()}
-function leave(){ls.del(store);ls.del(store+'-offen');ls.del(store+'-stand');ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
+function leave(){ls.del(store);ls.del(store+'-offen');ls.del(store+'-stand');ls.del(store+'-tage');gesichert='';ls.del('nahrung-sitzung');ses=null;mode='gast';store='nahrung-gast';S={};lg='in';lerr=lok='';dirty.clear();busy.clear();ready=false;tab='heute';if($('#sh').open)close();net();render()}
 const guest=()=>{mode='gast';open_('nahrung-gast');ready=true;freeze();neuerTag();render()};
 const BAD='E-Mail oder Passwort stimmt nicht.';
 const MSG={INVALID_LOGIN_CREDENTIALS:BAD,EMAIL_NOT_FOUND:BAD,INVALID_PASSWORD:BAD,INVALID_EMAIL:'Diese E-Mail-Adresse ist ungültig.',EMAIL_EXISTS:'Für diese E-Mail gibt es schon ein Konto. Melde dich an.',WEAK_PASSWORD:'Das Passwort ist zu schwach. Nimm ein längeres.',PASSWORD_DOES_NOT_MEET_REQUIREMENTS:'Das Passwort erfüllt die Vorgaben nicht. Nimm ein längeres mit Zahlen und Zeichen.',TOO_MANY_ATTEMPTS_TRY_LATER:'Zu viele Versuche. Warte kurz.',USER_DISABLED:'Dieses Konto ist gesperrt.',ADMIN_ONLY_OPERATION:'Neue Konten sind gerade ausgeschaltet.',OPERATION_NOT_ALLOWED:'Die Anmeldung per E-Mail ist in Firebase noch nicht eingeschaltet.',CONFIGURATION_NOT_FOUND:'Authentication ist in Firebase noch nicht eingerichtet.'};
@@ -319,7 +319,11 @@ function confirmDay(s,yes,nicht=new Set){const F=toepfe(s),rid=id=>{const c={...
 let online=false;
 const offene=()=>[7,6,5,4,3,2,1].map(j=>add(today(),-j)).filter(s=>s>(G('review').bis||'')&&G(mk(s))[s]?.m.some(m=>m.st==='plan'));
 const angenommen=(s,m)=>cfg().auto&&s===today()&&m.st==='plan'&&!!m.o&&late(s,m.s),zaehlt=s=>m=>isE(m)||angenommen(s,m);
-function neuerTag(){if(!cfg().auto||(mode==='fb'&&!online))return false;const A=offene(),O=A.filter(s=>diff(s,today())<=4);if(!A.length)return false;
+/* Jeden Tag ein Stand dieses Geräts, bevor etwas Neues dazukommt. Die letzten 7 bleiben, solange der Platz reicht.
+   In der Cloud liegt immer nur der aktuelle Stand, hiermit kommt man auch nach einem Fehler oder Versehen zurück. */
+let gesichert='';const staende=()=>ls.get(store+'-tage')||{};
+function sichere(){const s=today(),k=store+s;if(gesichert===k||!Object.keys(S).length)return;const T=staende();if(!T[s]){T[s]=JSON.stringify(S);let L=Object.keys(T).sort();while(L.length>1&&(L.length>7||L.reduce((a,x)=>a+T[x].length,0)>12e5))delete T[L.shift()];ls.set(store+'-tage',T)}gesichert=k}
+function neuerTag(){if(mode!=='fb'||online)sichere();if(!cfg().auto||(mode==='fb'&&!online))return false;const A=offene(),O=A.filter(s=>diff(s,today())<=4);if(!A.length)return false;
  if(O.length){const K=[...new Set([...O.map(mk),...[0,8].map(j=>mk(add(today(),j))),'stock','prep','cooks','eis','offen'])],bild=()=>Object.fromEntries(K.map(k=>[k,copy(S[k]??{})])),vor=bild();for(const s of O)confirmDay(s,new Set(day(s).m.map((m,i)=>i)));tidy();put('auto',{am:today(),tage:O,vor,nach:bild()})}
  put('review',{...G('review'),bis:add(today(),-1)});return true}
 // Nimmt die automatische Eintragung zurück und trägt ein, was wirklich war. Was seitdem dazukam, bleibt.

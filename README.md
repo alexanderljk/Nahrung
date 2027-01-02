@@ -45,7 +45,8 @@ Ohne Abschnitt 2 läuft sie ohne Anmeldung und speichert nur im Browser.
 - **Nie „Test mode“** für Firestore wählen: Damit könnte jeder alle Daten lesen und ändern.
 - **Passwort vergessen:** Den Link verschickt Firebase selbst, das neue Passwort legt man auf einer Seite von Firebase fest.
 - **Andere Nutzer:** Sobald sich andere anmelden, verarbeitest du deren Daten, auch Gewicht. Dann brauchst du mindestens eine Datenschutzerklärung und wahrscheinlich ein Impressum.
-- **Backups** aus der App nicht in dieses Repository laden.
+- **Backups** aus der App nicht in dieses Repository laden. Zusätzlich merkt sich jedes Gerät täglich einen Stand, die letzten 7 lassen sich unter **Profil → Datensicherung** zurückholen.
+- **Sicherheit:** `index.html` erlaubt nur eigenen Code und Verbindungen zu Firebase (Content-Security-Policy). Ein neuer externer Dienst muss dort eingetragen werden. Geladene Backups werden von Sonderzeichen befreit, aus denen Code werden könnte.
 - **Haltbarkeit:** Die App rechnet im Kühlschrank mit höchstens 3 Tagen, bei Fisch mit 2 und bei Reis mit 1. Das sind Richtwerte, im Zweifel wegwerfen.
 - **Ohne Internet:** Nach dem ersten Öffnen startet die App auch offline. Änderungen werden hochgeladen, sobald wieder Netz da ist.
 - **Kalorienziel:** Der Plan passt Portionsgrößen und Snack an. Wer eine Größe selbst wählt, behält sie.
